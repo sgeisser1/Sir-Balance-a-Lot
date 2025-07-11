@@ -7,7 +7,7 @@ Using the Langrangian method, we derive the equations we use for creating a phys
 The figure depicts the system. 
 We have a disk which is actuated in it's center. Attached at radius $r$ is a unactuated joint with a rigid rod. All rod attributes like length, mass and inertia are subscripted with $r$, e.g. $m_r$ as the mass of the rod. For the disk we use the subscript $d$.
 
-The generalized coordinates are given by $\bold{q}=(\alpha, \beta)$, where $\alpha$ is the angle of the disk and $\beta$ is the angle of the rod relative to the disk.
+The generalized coordinates are given by $\mathbf{q}=(\alpha, \beta)$, where $\alpha$ is the angle of the disk and $\beta$ is the angle of the rod relative to the disk.
 ## Derivation of EoM
 Using lagrangian formalism, we derive kinetic $T$ and potential $U$ energy of all bodies in the system and plug them into the following formula:
 $$\begin{equation}\mathcal{L} = T - U\end{equation}$$
@@ -61,7 +61,7 @@ $$U_r = m_r g \left(r \cos(\alpha) + \frac{L}{2} \cos(\alpha + \beta)\right)$$
 The Lagrangian $\mathcal{L}$ is given by the difference of kinetic and potential energy $\mathcal{L} = T - U$.
 To get the equations of motion, we solve for, where $Q$ are the generalized forces acting on the system (externally applied torque, friction):
 $$\begin{equation}
-\frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \bold{\dot q}} \right) - \frac{\partial \mathcal{L}}{\partial \bold{q}} = Q
+\frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \mathbf{\dot q}} \right) - \frac{\partial \mathcal{L}}{\partial \mathbf{q}} = Q
 \end{equation}$$
 
 Step-by-step we solve:
@@ -71,7 +71,7 @@ $$\begin{align}
 \end{align}$$
 
 $$\begin{align}
-\frac{\partial \mathcal{L}}{\partial \bold{q}} &= \begin{bmatrix}
+\frac{\partial \mathcal{L}}{\partial \mathbf{q}} &= \begin{bmatrix}
 \frac{\partial \mathcal{L}}{\partial \alpha} \\[0.5em]
 \frac{\partial \mathcal{L}}{\partial \beta}
 \end{bmatrix} \\
@@ -82,7 +82,7 @@ $$\begin{align}
 \end{align}$$
 
 $$\begin{align}
-\frac{\partial \mathcal{L}}{\partial \bold{\dot q}} &= \begin{bmatrix}
+\frac{\partial \mathcal{L}}{\partial \mathbf{\dot q}} &= \begin{bmatrix}
 \frac{\partial \mathcal{L}}{\partial \dot\alpha} \\[0.5em]
 \frac{\partial \mathcal{L}}{\partial \dot\beta}
 \end{bmatrix} \\
@@ -101,7 +101,7 @@ I_d \dot\alpha + \frac{1}{2} m_r \left(2r^2 \dot\alpha + 2\left(\frac{L}{2}\righ
 
 
 $$\begin{align}
-\frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \bold{\dot q}} \right)
+\frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \mathbf{\dot q}} \right)
 &= \begin{bmatrix}
 I_d \ddot\alpha + \frac{1}{2} m_r \left(2r^2 \ddot\alpha + 2 (\frac{L}{2})^2 (\ddot\alpha + \ddot\beta) + rL\cos(\beta) (2\ddot\alpha + \ddot\beta) -rL\sin(\beta)\dot\beta(2\dot\alpha + \dot\beta)\right)+ I_r (\ddot\alpha + \ddot\beta) \\[0.5em]
 \frac{1}{2} m_r \left(2 (\frac{L}{2})^2(\ddot\alpha + \ddot\beta) + rL \left(-\sin(\beta)\dot\beta \dot\alpha + \cos(\beta)\ddot\alpha \right) \right) + I_r (\ddot\alpha + \ddot\beta)
