@@ -1,7 +1,7 @@
-# in utils/integrators.py
+import numpy as np
 from ..systems.base_system import BaseSystem
 
-def euler_step(system: BaseSystem, state, action, dt):
+def euler_step(system: BaseSystem, state: np.array, action: np.array, dt: float) -> np.array:
     """
     Performs a single step using the Forward Euler method.
     """
@@ -12,10 +12,9 @@ def euler_step(system: BaseSystem, state, action, dt):
     new_state = state + derivatives * dt
     return new_state
 
-def rk4_step(system, state, action, dt):
+def rk4_step(system: BaseSystem, state: np.array, action: np.array, dt: float) -> np.array:
     """
     Performs a single step using the 4th-order Runge-Kutta method.
-    This is the "handshake" you asked about.
     """
     # k1 is the derivative at the beginning of the step
     k1 = system.compute_derivatives(state, action)
