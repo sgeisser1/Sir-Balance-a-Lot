@@ -1,5 +1,5 @@
 import numpy as np
-from ..systems.base_system import BaseSystem
+from systems.base_system import BaseSystem
 
 def euler_step(system: BaseSystem, state: np.array, action: np.array, dt: float) -> np.array:
     """

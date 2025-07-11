@@ -1,5 +1,5 @@
 import numpy as np
-from ..systems.base_system import BaseSystem
+from .base_system import BaseSystem
 
 class DiskRod(BaseSystem):
     def __init__(self, config: dict):
@@ -12,7 +12,7 @@ class DiskRod(BaseSystem):
         self.config = config
         
         # Extract parameters from the configuration
-        self.g = self.config['gravity']
+        self.g = self.config['environment']['gravity']
 
         self.m_d = self.config['disk']['mass']
         self.R = self.config['disk']['radius']
