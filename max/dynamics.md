@@ -10,10 +10,12 @@ We have a disk which is actuated in it's center. Attached at radius $r$ is a una
 The generalized coordinates are given by $\mathbf{q}=(\alpha, \beta)$, where $\alpha$ is the angle of the disk and $\beta$ is the angle of the rod relative to the disk.
 ## Derivation of EoM
 Using lagrangian formalism, we derive kinetic $T$ and potential $U$ energy of all bodies in the system and plug them into the following formula:
+
 $$\begin{equation}\mathcal{L} = T - U\end{equation}$$
 
 ### Disk
 Kinetic and potential energy of the disk:
+
 $$\begin{align}
 T_d &= \frac{1}{2}I_d \dot\alpha^2 \\
 U_d &= 0
@@ -65,8 +67,9 @@ $$\begin{equation}
 \end{equation}$$
 
 Step-by-step we solve:
+
 $$\begin{align}
-\mathcal{L} = T - U &= \frac{1}{2}I_d \dot\alpha^2 + \frac{1}{2}m_r \left(r^2 \dot\alpha^2 + \left(\frac{L}{2}\right)^2 (\dot\alpha + \dot\beta)^2 + r L \dot\alpha (\dot\alpha + \dot\beta) \cos(\beta)\right) + \frac{1}{2}I_r (\dot\alpha + \dot\beta)^2 \\
+\mathcal{L} = T - U = &\frac{1}{2}I_d \dot\alpha^2 + \frac{1}{2}m_r \left(r^2 \dot\alpha^2 + \left(\frac{L}{2}\right)^2 (\dot\alpha + \dot\beta)^2 + r L \dot\alpha (\dot\alpha + \dot\beta) \cos(\beta)\right) + \frac{1}{2}I_r (\dot\alpha + \dot\beta)^2 \\
 &- m_r g \left(r \cos(\alpha) + \frac{L}{2} \cos(\alpha + \beta)\right)
 \end{align}$$
 
@@ -104,6 +107,79 @@ $$\begin{align}
 \frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \mathbf{\dot q}} \right)
 &= \begin{bmatrix}
 I_d \ddot\alpha + \frac{1}{2} m_r \left(2r^2 \ddot\alpha + 2 (\frac{L}{2})^2 (\ddot\alpha + \ddot\beta) + rL\cos(\beta) (2\ddot\alpha + \ddot\beta) -rL\sin(\beta)\dot\beta(2\dot\alpha + \dot\beta)\right)+ I_r (\ddot\alpha + \ddot\beta) \\
-\frac{1}{2} m_r \left(2 (\frac{L}{2})^2(\ddot\alpha + \ddot\beta) + rL \left(-\sin(\beta)\dot\beta \dot\alpha + \cos(\beta)\ddot\alpha \right) \right) + I_r (\ddot\alpha + \ddot\beta)
+\frac{1}{2} m_r \left(2 (\frac{L}{2})^2(\ddot\alpha + \ddot\beta) + rL \left(-\dot\alpha \dot\beta \sin(\beta) + \ddot\alpha \cos(\beta) \right) \right) + I_r (\ddot\alpha + \ddot\beta)
 \end{bmatrix}
 \end{align}$$
+
+<br>
+
+Let's make sure we keep an overview, so let's simplify one equation at a time:
+$$\begin{align}
+\frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \dot \alpha} \right) - \left( \frac{\partial \mathcal{L}}{\partial \alpha} \right) &= I_d \ddot\alpha + \frac{1}{2} m_r \left(2r^2 \ddot\alpha + 2 (\frac{L}{2})^2 (\ddot\alpha + \ddot\beta) + rL\cos(\beta) (2\ddot\alpha + \ddot\beta) -rL\sin(\beta)\dot\beta(2\dot\alpha + \dot\beta)\right)+ I_r (\ddot\alpha + \ddot\beta) \\
+&+ m_r g \left(-r \sin(\alpha) - \frac{L}{2} \sin(\alpha + \beta)\right) \\
+&= \underbrace{\left\{ I_d + I_r + m_r \left( r^2 + \left(\frac{L}{2}\right)^2 + rL\cos(\beta) \right) \right\}}_{M_{11}} \ddot\alpha + \underbrace{\left\{ I_r + m_r \left( \left(\frac{L}{2}\right)^2 + \frac{1}{2}rL\cos(\beta) \right) \right\}}_{M_{12}} \ddot\beta \\
+&\underbrace{- \frac{1}{2}m_r rL\sin(\beta) \dot\beta (2\dot\alpha + \dot\beta)}_{C_{1}} + \underbrace{m_r g \left(-r \sin(\alpha) - \frac{L}{2} \sin(\alpha + \beta)\right)}_{G_1} = Q_\alpha
+\end{align}$$
+
+<br>
+
+Let's solve the second equation:
+$$\begin{align}
+\frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \dot \beta} \right) - \left( \frac{\partial \mathcal{L}}{\partial \beta} \right) &= \frac{1}{2} m_r \left(2 (\frac{L}{2})^2(\ddot\alpha + \ddot\beta) + rL \left(-\dot\alpha \dot\beta \sin(\beta) + \ddot\alpha \cos(\beta) \right) \right) + I_r (\ddot\alpha + \ddot\beta) \\
+&+\frac{1}{2} m_r r L \dot\alpha \left( \dot\alpha + \dot\beta \right)\sin(\beta) - m_r g \frac{L}{2} \sin(\alpha + \beta) \\
+&= \underbrace{\left\{I_r + m_r \left( \left(\frac{L}{2}\right)^2 + \frac{1}{2} rL\cos(\beta)\right) \right\}}_{M_{21}}\ddot\alpha + \underbrace{\left\{ I_r + m_r \left(\frac{L}{2}\right)^2 \right\}}_{M_{22}} \ddot\beta \\
+&+ \underbrace{\frac{1}{2}m_r rL \dot\alpha \left( -\dot\beta\sin(\beta) + (\dot\alpha + \dot\beta)\sin(\beta)\right)}_{C_2} \underbrace{- m_r g \frac{L}{2} \sin(\alpha+\beta) }_{G_2} = Q_\beta
+\end{align}$$
+
+<br>
+
+### Final equations of motion
+Using our generalized coordinates $\mathbf{q}=\begin{bmatrix}\alpha \\ \beta\end{bmatrix}$, we can write the equations of motion in matrix form.
+We have $\mathbf{M}$ being the mass matrix, $\mathbf{C}$ being the Coriolis forces and $\mathbf{G}$ being the gravitational forces. The generalized forces are given by $\mathbf{Q}$. Here we would add a torque at $Q_\alpha$ to rotate the disk, or a torque at $Q_\beta$ to rotate the rod. Similarly, we can add friction forces here.
+
+$$\begin{bmatrix}
+M_{11} & M_{12} \\
+M_{21} & M_{22}
+\end{bmatrix}
+\underbrace{\begin{bmatrix}
+\ddot\alpha \\
+\ddot\beta
+\end{bmatrix}}_{\mathbf{\ddot q}}
++\begin{bmatrix}
+C_1 \\
+C_2
+\end{bmatrix}
++\begin{bmatrix}
+G_1 \\
+G_2
+\end{bmatrix}
+=\begin{bmatrix}
+Q_\alpha \\
+Q_\beta
+\end{bmatrix}$$
+
+## Simulation
+We isolate accelerations $\mathbf{\ddot q}$ from the equations of motion:
+$$\begin{align}
+\begin{bmatrix}M_{11} & M_{12} \\
+M_{21} & M_{22}\end{bmatrix}
+\begin{bmatrix}
+\ddot\alpha \\
+\ddot\beta
+\end{bmatrix}
+&= \mathbf{Q} - \mathbf{C}(\mathbf{q}, \mathbf{\dot q}) - \mathbf{G}(\mathbf{q}) \\
+\mathbf{M}(\mathbf{q}) \mathbf{\ddot q} &= \mathbf{f}(\mathbf{q}, \mathbf{\dot q}, \mathbf{Q})
+\end{align}$$ 
+
+<br>
+
+Through inversion of the mass matrix, the accelerations can be calculated.
+Pseudocode for the simulation would be:
+1. Set initial conditions of $\mathbf{q}$ and $\mathbf{\dot q}$.
+2. Start loop:
+   1. Get current $\mathbf{q}$ and $\mathbf{\dot q}$.
+   2. Apply forces/torques $\mathbf{Q}$. _(RL agent would set this)_
+   3. Use current $\mathbf{q}$ and $\mathbf{\dot q}$ to calculate $\mathbf{M}(\mathbf{q})$, $\mathbf{C}(\mathbf{q}, \mathbf{\dot q})$ and $\mathbf{G}(\mathbf{q})$.
+   4. Solve for $\mathbf{\ddot q}$:
+   $$\mathbf{\ddot q} = \mathbf{M}^{-1}(\mathbf{q}) \mathbf{f}(\mathbf{q}, \mathbf{\dot q}, \mathbf{Q})$$
+   5. Use integration method to update new states (use Euler, RK4, etc.) to get $\mathbf{q}$ and $\mathbf{\dot q}$ for the next iteration.
