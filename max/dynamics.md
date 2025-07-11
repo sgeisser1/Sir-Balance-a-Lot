@@ -72,22 +72,22 @@ $$\begin{align}
 
 $$\begin{align}
 \frac{\partial \mathcal{L}}{\partial \mathbf{q}} &= \begin{bmatrix}
-\frac{\partial \mathcal{L}}{\partial \alpha} \\[0.5em]
+\frac{\partial \mathcal{L}}{\partial \alpha} \\
 \frac{\partial \mathcal{L}}{\partial \beta}
 \end{bmatrix} \\
 &= \begin{bmatrix}
--m_r g \left(-r \sin(\alpha) - \frac{L}{2} \sin(\alpha + \beta)\right) \\[0.5em]
+-m_r g \left(-r \sin(\alpha) - \frac{L}{2} \sin(\alpha + \beta)\right) \\
 -\frac{1}{2} m_r r L \dot\alpha \left( \dot\alpha + \dot\beta \right)\sin(\beta) + m_r g \frac{L}{2} \sin(\alpha + \beta)
 \end{bmatrix}
 \end{align}$$
 
 $$\begin{align}
 \frac{\partial \mathcal{L}}{\partial \mathbf{\dot q}} &= \begin{bmatrix}
-\frac{\partial \mathcal{L}}{\partial \dot\alpha} \\[0.5em]
+\frac{\partial \mathcal{L}}{\partial \dot\alpha} \\
 \frac{\partial \mathcal{L}}{\partial \dot\beta}
 \end{bmatrix} \\
 &= \begin{bmatrix}
-I_d \dot\alpha + \frac{1}{2} m_r \left(2r^2 \dot\alpha + 2\left(\frac{L}{2}\right)^2 (\dot\alpha + \dot\beta) + r L \cos(\beta) \left(2 \dot\alpha + \dot\beta\right)\right) + I_r (\dot\alpha + \dot\beta)\\[0.5em]
+I_d \dot\alpha + \frac{1}{2} m_r \left(2r^2 \dot\alpha + 2\left(\frac{L}{2}\right)^2 (\dot\alpha + \dot\beta) + r L \cos(\beta) \left(2 \dot\alpha + \dot\beta\right)\right) + I_r (\dot\alpha + \dot\beta)\\
 \frac{1}{2} m_r \left( 2(\frac{L}{2})^2 (\dot\alpha + \dot\beta) + r L \cos(\beta) \dot\alpha \right) + I_r (\dot\alpha + \dot\beta)
 \end{bmatrix}
 \end{align}$$
@@ -103,7 +103,7 @@ I_d \dot\alpha + \frac{1}{2} m_r \left(2r^2 \dot\alpha + 2\left(\frac{L}{2}\righ
 $$\begin{align}
 \frac{d}{dt} \left( \frac{\partial \mathcal{L}}{\partial \mathbf{\dot q}} \right)
 &= \begin{bmatrix}
-I_d \ddot\alpha + \frac{1}{2} m_r \left(2r^2 \ddot\alpha + 2 (\frac{L}{2})^2 (\ddot\alpha + \ddot\beta) + rL\cos(\beta) (2\ddot\alpha + \ddot\beta) -rL\sin(\beta)\dot\beta(2\dot\alpha + \dot\beta)\right)+ I_r (\ddot\alpha + \ddot\beta) \\[0.5em]
+I_d \ddot\alpha + \frac{1}{2} m_r \left(2r^2 \ddot\alpha + 2 (\frac{L}{2})^2 (\ddot\alpha + \ddot\beta) + rL\cos(\beta) (2\ddot\alpha + \ddot\beta) -rL\sin(\beta)\dot\beta(2\dot\alpha + \dot\beta)\right)+ I_r (\ddot\alpha + \ddot\beta) \\
 \frac{1}{2} m_r \left(2 (\frac{L}{2})^2(\ddot\alpha + \ddot\beta) + rL \left(-\sin(\beta)\dot\beta \dot\alpha + \cos(\beta)\ddot\alpha \right) \right) + I_r (\ddot\alpha + \ddot\beta)
 \end{bmatrix}
 \end{align}$$
