@@ -1,5 +1,9 @@
 import numpy as np
 from .base_system import BaseSystem
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                       # Used only for type checking, does not actually import anything.
+    import matplotlib.pyplot as plt
 
 class DiskRod(BaseSystem):
     def __init__(self, config: dict):
@@ -16,12 +20,18 @@ class DiskRod(BaseSystem):
 
         self.m_d = self.config['disk']['mass']
         self.R = self.config['disk']['radius']
-        self.r = self.config['disk']['position_joint']
+        self.r = self.config['disk']['position_joint']   # Radial distance from disk center to rod joint
         self.I_d = self.config['disk']['inertia']
 
         self.m_r = self.config['rod']['mass']
         self.L = self.config['rod']['length']
         self.I_r = self.config['rod']['inertia']
+
+        # For now, let's assume rod is hinged at 10% of total length
+        # (For higher precision, I_r would need to be adjusted too!)
+        self.hinge_relative = 0.1
+        self.hinge_position = self.hinge_relative * self.L
+        self.rod_diameter = self.hinge_relative * self.L # Some arbitrary definition for visualization
 
     def _M(self, state: np.array) -> np.array:
         """Returns mass matrix M for a given state."""
@@ -38,7 +48,7 @@ class DiskRod(BaseSystem):
         # Unpack the state vector
         alpha, alpha_dot, beta, beta_dot = state
         C1 = -1/2 * self.m_r * self.r * self.L * np.sin(beta) * beta_dot * (2 * alpha_dot + beta_dot)
-        C2 = 1/2 * self.m_r * self.r * self.L * alpha_dot (- beta_dot * np.sin(beta) + (alpha_dot + beta_dot) * np.sin(beta))
+        C2 = 1/2 * self.m_r * self.r * self.L * alpha_dot * (- beta_dot * np.sin(beta) + (alpha_dot + beta_dot) * np.sin(beta))
         return np.array([C1, C2])
     
     def _G(self, state: np.array) -> np.array:
@@ -94,3 +104,53 @@ class DiskRod(BaseSystem):
             alpha_ddot, beta_ddot = 0.0, 0.0  # Fallback in case of singularity
         
         return np.array([alpha_dot, alpha_ddot, beta_dot, beta_ddot])
+    
+    def init_animation_objects(self, ax: "plt.Axes") -> None:
+        """
+        Returns the matplotlib objects needed for animation.
+        """
+        if 'matplotlib.pyplot' not in globals():        # Ensures that matplotlib is imported, but only once!
+            import matplotlib.pyplot as plt
+            from matplotlib.patches import Circle, Rectangle
+
+        # Create a disk and rod for visualization
+        # disk = plt.Circle((0, 0), self.R, edgecolor='black', facecolor='lightgray', animated=True)
+        # disk = plt.patches.Ellipse
+        self.disk = Circle(xy=(0, 0), radius=self.R, edgecolor='black', 
+                           facecolor='lightgray', animated=True)
+        
+        self.hinge = Circle(xy=(0,0), radius=self.rod_diameter*0.5, 
+                            facecolor='orange', edgecolor='black', animated=True)
+
+        # Rod
+        self.rod = Rectangle(xy=(0,0), width=self.rod_diameter, height=self.L, 
+                             angle=0, edgecolor='black', facecolor='lightblue', animated=True)
+
+        # Add the patches to the axes
+        ax.add_patch(self.disk)
+        ax.add_patch(self.rod)
+        ax.add_patch(self.hinge)
+        
+        return
+    
+    def _get_rod_hinge_position(self, state: np.array) -> np.array:
+        """Returns the position of the rod hinge in Cartesian coordinates."""
+        # return (-np.sin(state[0])*self.r, np.cos(state[0])*self.r)
+        return np.array([-np.sin(state[0]), np.cos(state[0])]) * self.r
+    
+    def update_animation(self, frame_data: tuple[float, np.array]) -> None:
+        timestamp, state = frame_data
+        self.disk.set(center=(0,0), angle=np.rad2deg(state[0]))  # Update disk position (= constant)
+
+        # --- Rod ---
+        # 1. Use angles to get hinge position
+        hinge = self._get_rod_hinge_position(state) # Returns np.array([x, y]) coordinates
+        self.hinge.set(center=hinge)
+        # 2. C: Rotation matrix from rod to world frame
+        C = np.array([[np.cos(state[0] + state[2]), -np.sin(state[0] + state[2])],
+                      [np.sin(state[0] + state[2]), np.cos(state[0] + state[2])]])
+        # 3. Anchor point of the rod in world coordinates
+        rod_anchor = hinge + np.matmul(C, np.array([-self.rod_diameter/2, -self.hinge_position]))
+        # print(f"Rod angle: {np.rad2deg(state[0] + state[2])} degrees")
+        self.rod.set(xy=rod_anchor, angle=np.rad2deg(state[0] + state[2]))
+
