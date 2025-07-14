@@ -39,7 +39,7 @@ class PhysicsEngine:
         self.time_elapsed += self.dt
         return self.state
 
-    def run_simulation(self, duration, initial_state, action_policy=lambda t: 0):
+    def run_simulation(self, duration, initial_state, action_policy=lambda t: 0) -> dict:
         """
         Runs a full simulation for a given duration.
 

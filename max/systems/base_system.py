@@ -19,3 +19,13 @@ class BaseSystem(ABC):
             np.array: Derivatives of the state.
         """
         pass
+
+    @abstractmethod
+    def update_animation(self, frame_data):
+        """
+        Updates the animation for the system.
+
+        Args:
+            frame_data: Data for the current frame of the animation.
+        """
+        pass

@@ -7,12 +7,12 @@ environment:
   gravity: 9.81
 
 disk:
-  mass: 2.0  # kg
+  mass: 1.0  # kg
   radius: 0.5 # m
   position_joint: 0.45 # m (radial distance from center to joint where rod is attached)
   inertia: 5.0 # kg*m^2 (rotational moment of inertia w.r.t. center of disk = actuated axis)
 
 rod:
-  mass: 1.0 # kg
+  mass: 0.5 # kg
   length: 1.0 # m
   inertia: 0.1 # kg*m^2 (rotational moment of inertia w.r.t hinge)
