@@ -5,7 +5,7 @@ Using the Langrangian method, we derive the equations we use for creating a phys
 
 ## System overview
 The figure depicts the system. 
-We have a disk which is actuated in it's center. Attached at radius $r$ is a unactuated joint with a rigid rod. All rod attributes like length, mass and inertia are subscripted with $r$, e.g. $m_r$ as the mass of the rod. For the disk we use the subscript $d$.
+We have a disk which is actuated in its center. Attached at radius $r$ is a unactuated joint with a rigid rod. All rod attributes like length, mass and inertia are subscripted with $r$, e.g. $m_r$ as the mass of the rod. For the disk we use the subscript $d$.
 
 The generalized coordinates are given by $\mathbf{q}=(\alpha, \beta)$, where $\alpha$ is the angle of the disk and $\beta$ is the angle of the rod relative to the disk.
 ## Derivation of EoM
