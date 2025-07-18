@@ -15,7 +15,7 @@ with open('max/configs/disk_rod_default.yml', 'r') as file:
 
 print("Configuration loaded:", config)
 system = DiskRod(config)
-engine = PhysicsEngine(system, integrator=rk4_step, dt=0.001)
+engine = PhysicsEngine(system, integrator=rk4_step, dt=config['simulation']['dt'])
 
 initial_state = [np.deg2rad(-45), -1.4, np.deg2rad(-45), 0.0]  # [alpha, alpha_dot, beta, beta_dot]
 
