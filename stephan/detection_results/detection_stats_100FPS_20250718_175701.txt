@@ -1,0 +1,19 @@
+Pendulum Detection Statistics
+==================================================
+
+Video: stephan/Input/100FPS.mp4
+Processed: 2025-07-18 17:57:01
+
+total_video_frames: 1501
+frames_processed: 1501
+frames_not_processed: 0
+frames_skipped_timing: 0
+processing_percentage: 100.0
+successful_detections: 1464
+failed_detections: 37
+success_rate_of_processed: 97.53497668221186
+success_rate_overall: 97.53497668221186
+avg_detection_time_ms: 3.4117341279824682
+max_detection_time_ms: 13.187885284423828
+target_frame_interval_ms: 10.0
+failure_reasons: {'Missing red blob': 37}

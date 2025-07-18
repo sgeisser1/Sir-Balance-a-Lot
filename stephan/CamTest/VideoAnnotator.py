@@ -1,955 +1,528 @@
-import cv2
-import numpy as np
 import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from scipy import stats
+import warnings
 import os
-import argparse
-from datetime import datetime
+warnings.filterwarnings('ignore')
 
-
-class VideoAnnotator:
-    """Standalone video annotator that creates annotated videos from detection CSV files."""
-    
-    def __init__(self):
-        self.supported_video_formats = ['.mp4', '.avi', '.mov', '.mkv', '.wmv', '.flv']
-        self.supported_csv_formats = ['.csv']
-        
-    def create_annotated_video(self, video_path, csv_path, output_path=None, show_progress=True):
+class AngleComparator:
+    def __init__(self, simulation_csv, detection_csv, save_dir='.'):
         """
-        Create an annotated video from detection results CSV.
+        Initialize the angle comparator with CSV file paths.
         
         Args:
-            video_path: Path to original video file
-            csv_path: Path to CSV file with detection results
-            output_path: Output path for annotated video (optional)
-            show_progress: Whether to show progress updates
+            simulation_csv (str): Path to simulation CSV file
+            detection_csv (str): Path to detection CSV file
+            save_dir (str): Directory to save output files
+        """
+        self.simulation_df = pd.read_csv(simulation_csv)
+        self.detection_df = pd.read_csv(detection_csv)
+        self.merged_df = None
+        self.save_dir = save_dir
+        self.detection_stats = {}
+        
+    def normalize_angle(self, angle):
+        """
+        Normalize angle to [0, 2π] range.
+        
+        Args:
+            angle (float or array): Angle(s) in radians
             
         Returns:
-            Path to created annotated video or None if failed
+            float or array: Normalized angle(s)
         """
-        
-        # Validate inputs
-        if not self._validate_inputs(video_path, csv_path):
-            return None
-        
-        # Load detection data
-        detection_df = self._load_detection_data(csv_path)
-        if detection_df is None:
-            return None
-        
-        # Set output path if not provided
-        if output_path is None:
-            output_path = self._generate_output_path(video_path, csv_path)
-        
-        # Try to create annotated video
-        result = self._create_video_with_annotations(video_path, detection_df, output_path, show_progress)
-        
-        if result is None:
-            print(f"\n🔄 First attempt failed. Trying alternative formats...")
-            # Try with different settings
-            result = self._create_video_alternative_formats(video_path, detection_df, output_path, show_progress)
-        
-        if result:
-            self._print_usage_tips(result)
-        
-        return result
+        return angle % (2 * np.pi)
     
-    def _create_video_alternative_formats(self, video_path, detection_df, output_path, show_progress):
-        """Try creating video with alternative formats and settings."""
-        
-        alternatives = [
-            # Try AVI with MJPG (most compatible)
-            {'ext': '.avi', 'codec': 'MJPG', 'name': 'AVI with MJPG'},
-            # Try AVI with XVID
-            {'ext': '.avi', 'codec': 'XVID', 'name': 'AVI with XVID'},
-            # Try lower FPS version
-            {'ext': '.mp4', 'codec': 'X264', 'name': 'MP4 with reduced FPS', 'fps_div': 2},
-            # Try uncompressed AVI (large file)
-            {'ext': '.avi', 'codec': None, 'name': 'Uncompressed AVI'},
-        ]
-        
-        for alt in alternatives:
-            try:
-                print(f"🔄 Trying: {alt['name']}")
-                
-                # Modify output path
-                base_path = os.path.splitext(output_path)[0]
-                alt_output_path = base_path + f"_alt{alt['ext']}"
-                
-                # Open input video
-                cap = cv2.VideoCapture(video_path)
-                if not cap.isOpened():
-                    continue
-                
-                # Get video properties
-                fps = cap.get(cv2.CAP_PROP_FPS)
-                width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-                height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-                
-                # Modify FPS if requested
-                if 'fps_div' in alt:
-                    fps = fps / alt['fps_div']
-                
-                # Setup video writer
-                if alt['codec'] is None:
-                    # Uncompressed
-                    out = cv2.VideoWriter(alt_output_path, 0, fps, (width, height))
-                else:
-                    fourcc = cv2.VideoWriter_fourcc(*alt['codec'])
-                    out = cv2.VideoWriter(alt_output_path, fourcc, fps, (width, height))
-                
-                if not out.isOpened():
-                    cap.release()
-                    out.release()
-                    continue
-                
-                # Convert DataFrame to dictionary for faster lookup
-                frame_data_dict = {}
-                for _, row in detection_df.iterrows():
-                    frame_data_dict[row['frame_id']] = row.to_dict()
-                
-                # Process frames
-                frame_count = 0
-                frame_skip = alt.get('fps_div', 1)
-                
-                while True:
-                    ret, frame = cap.read()
-                    if not ret:
-                        break
-                    
-                    frame_count += 1
-                    
-                    # Skip frames if reducing FPS
-                    if frame_count % frame_skip != 0:
-                        continue
-                    
-                    # Get detection data for this frame
-                    frame_data = frame_data_dict.get(frame_count, {})
-                    
-                    # Create annotated frame
-                    annotated_frame = self._annotate_frame(frame, frame_data, frame_count)
-                    
-                    # Write frame to output video
-                    out.write(annotated_frame)
-                    
-                    # Progress update
-                    if show_progress and frame_count % 200 == 0:
-                        progress = (frame_count / total_frames) * 100
-                        print(f"  🎞️ Processing: {progress:.1f}% ({frame_count}/{total_frames})")
-                
-                cap.release()
-                out.release()
-                
-                # Validate the created video
-                if self._validate_created_video(alt_output_path):
-                    print(f"✅ Alternative format successful: {alt['name']}")
-                    return alt_output_path
-                else:
-                    os.remove(alt_output_path) if os.path.exists(alt_output_path) else None
-                    
-            except Exception as e:
-                print(f"❌ Alternative format failed: {e}")
-                continue
-        
-        print(f"❌ All alternative formats failed")
-        return None
-    
-    def _print_usage_tips(self, video_path):
-        """Print tips for opening the created video."""
-        
-        print(f"\n💡 Video Usage Tips:")
-        print(f"📹 Created video: {os.path.basename(video_path)}")
-        
-        file_ext = os.path.splitext(video_path)[1].lower()
-        
-        if file_ext == '.avi':
-            print(f"🎬 AVI format - Should work with most players")
-            print(f"   Recommended players: VLC, MPC-HC, Windows Media Player")
-        elif file_ext == '.mp4':
-            print(f"🎬 MP4 format - Universal compatibility")
-            print(f"   Recommended players: VLC, QuickTime, any modern player")
-        
-        print(f"📱 On Raspberry Pi, try:")
-        print(f"   • VLC: sudo apt install vlc")
-        print(f"   • OMXPlayer: omxplayer {video_path}")
-        print(f"   • Browser: firefox {video_path}")
-        
-        print(f"🔧 If still having issues:")
-        print(f"   • Try copying to desktop computer")
-        print(f"   • Use: ffmpeg -i {video_path} -c copy output.mp4")
-        print(f"   • Check file size: {os.path.getsize(video_path)/1024/1024:.2f} MB")
-    
-    def _validate_inputs(self, video_path, csv_path):
-        """Validate input file paths and formats."""
-        
-        # Check video file
-        if not os.path.exists(video_path):
-            print(f"❌ Error: Video file not found: {video_path}")
-            return False
-        
-        video_ext = os.path.splitext(video_path)[1].lower()
-        if video_ext not in self.supported_video_formats:
-            print(f"❌ Error: Unsupported video format: {video_ext}")
-            print(f"   Supported formats: {', '.join(self.supported_video_formats)}")
-            return False
-        
-        # Check CSV file
-        if not os.path.exists(csv_path):
-            print(f"❌ Error: CSV file not found: {csv_path}")
-            return False
-        
-        csv_ext = os.path.splitext(csv_path)[1].lower()
-        if csv_ext not in self.supported_csv_formats:
-            print(f"❌ Error: Unsupported CSV format: {csv_ext}")
-            return False
-        
-        return True
-    
-    def _load_detection_data(self, csv_path):
-        """Load and validate detection data from CSV file."""
-        
-        try:
-            print(f"📊 Loading detection data from: {os.path.basename(csv_path)}")
-            df = pd.read_csv(csv_path)
-            
-            # Check required columns
-            required_columns = ['frame_id', 'processed', 'detection_success', 'disk_angle', 'rod_angle']
-            missing_columns = [col for col in required_columns if col not in df.columns]
-            
-            if missing_columns:
-                print(f"❌ Error: Missing required columns in CSV: {missing_columns}")
-                return None
-            
-            # Convert angles from radians to degrees if they appear to be in radians
-            if self._angles_in_radians(df):
-                print("🔄 Converting angles from radians to degrees...")
-                df['disk_angle'] = np.rad2deg(df['disk_angle'])
-                df['rod_angle'] = np.rad2deg(df['rod_angle'])
-            
-            # Print summary
-            total_frames = len(df)
-            processed_frames = len(df[df['processed'] == True])
-            successful_detections = len(df[df['detection_success'] == True])
-            
-            print(f"📈 Data Summary:")
-            print(f"  • Total frames: {total_frames:,}")
-            print(f"  • Processed frames: {processed_frames:,}")
-            print(f"  • Successful detections: {successful_detections:,}")
-            print(f"  • Success rate: {(successful_detections/processed_frames)*100:.1f}% of processed frames")
-            
-            return df
-            
-        except Exception as e:
-            print(f"❌ Error loading CSV file: {e}")
-            return None
-    
-    def _angles_in_radians(self, df):
-        """Detect if angles are stored in radians (typical range: -π to π)."""
-        processed_df = df[df['processed'] == True]
-        if len(processed_df) == 0:
-            return False
-        
-        # Check if angles are in typical radian range
-        max_disk_angle = processed_df['disk_angle'].max()
-        max_rod_angle = processed_df['rod_angle'].max()
-        
-        # If max angle is less than 2π (≈6.28), likely in radians
-        return max_disk_angle < 7 and max_rod_angle < 7
-    
-    def _generate_output_path(self, video_path, csv_path):
-        """Generate output path for annotated video."""
-        # Just remove the all_frames_ prefix from the CSV name set the annotated_ prefix and the ending should be removed as well
-        output_path = os.path.splitext(csv_path)[0].replace('all_frames_', 'annotated_') + '.mp4'
-        return output_path
-    
-    def _create_video_with_annotations(self, video_path, detection_df, output_path, show_progress):
-        """Create the annotated video with overlays."""
-        
-        print(f"\n🎬 Creating annotated video...")
-        print(f"📹 Input video: {os.path.basename(video_path)}")
-        print(f"💾 Output video: {os.path.basename(output_path)}")
-        
-        # Open input video
-        cap = cv2.VideoCapture(video_path)
-        if not cap.isOpened():
-            print(f"❌ Error: Could not open video {video_path}")
-            return None
-        
-        # Get video properties
-        fps = cap.get(cv2.CAP_PROP_FPS)
-        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        
-        print(f"📺 Video properties: {width}x{height} @ {fps:.2f}fps, {total_frames} frames")
-        
-        # Create output directory
-        os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        
-        # Setup video writer with codec fallback
-        result = self._setup_video_writer(output_path, fps, width, height)
-        if result is None or result[0] is None:
-            cap.release()
-            return None
-        
-        out, final_output_path = result
-        
-        # Convert DataFrame to dictionary for faster lookup
-        frame_data_dict = {}
-        for _, row in detection_df.iterrows():
-            frame_data_dict[row['frame_id']] = row.to_dict()
-        
-        # Process each frame
-        frame_count = 0
-        
-        try:
-            while True:
-                ret, frame = cap.read()
-                if not ret:
-                    break
-                
-                frame_count += 1
-                
-                # Get detection data for this frame
-                frame_data = frame_data_dict.get(frame_count, {})
-                
-                # Create annotated frame
-                annotated_frame = self._annotate_frame(frame, frame_data, frame_count)
-                
-                # Write frame to output video
-                out.write(annotated_frame)
-                
-                # Progress update
-                if show_progress and frame_count % 100 == 0:
-                    progress = (frame_count / total_frames) * 100
-                    print(f"  🎞️ Processing: {progress:.1f}% ({frame_count}/{total_frames})")
-            
-            # Close the video writer before validation
-            out.release()
-            cap.release()
-            
-            # Validate the created video
-            if self._validate_created_video(final_output_path):
-                print(f"✅ Annotated video created successfully!")
-                print(f"📁 Output: {final_output_path}")
-                return final_output_path
-            else:
-                print(f"❌ Video was created but appears to be invalid")
-                return None
-            
-        except Exception as e:
-            print(f"❌ Error during video creation: {e}")
-            return None
-            
-        finally:
-            if 'cap' in locals():
-                cap.release()
-            if 'out' in locals():
-                out.release()
-    
-    def _validate_created_video(self, video_path):
-        """Validate that the created video can be opened and read."""
-        
-        try:
-            print(f"🔍 Validating created video...")
-            
-            # Check if file exists and has size > 0
-            if not os.path.exists(video_path):
-                print(f"❌ Video file doesn't exist: {video_path}")
-                return False
-            
-            file_size = os.path.getsize(video_path)
-            if file_size == 0:
-                print(f"❌ Video file is empty: {video_path}")
-                return False
-            
-            print(f"📊 Video file size: {file_size/1024/1024:.2f} MB")
-            
-            # Try to open with OpenCV
-            test_cap = cv2.VideoCapture(video_path)
-            if not test_cap.isOpened():
-                print(f"❌ Cannot open video with OpenCV: {video_path}")
-                test_cap.release()
-                return False
-            
-            # Try to read first frame
-            ret, frame = test_cap.read()
-            if not ret or frame is None:
-                print(f"❌ Cannot read frames from video: {video_path}")
-                test_cap.release()
-                return False
-            
-            # Get video properties
-            fps = test_cap.get(cv2.CAP_PROP_FPS)
-            width = int(test_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            height = int(test_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            total_frames = int(test_cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            
-            test_cap.release()
-            
-            print(f"✅ Video validation successful!")
-            print(f"   Properties: {width}x{height} @ {fps:.2f}fps, {total_frames} frames")
-            
-            return True
-            
-        except Exception as e:
-            print(f"❌ Video validation failed: {e}")
-            return False
-    
-    def _setup_video_writer(self, output_path, fps, width, height):
-        """Setup video writer with codec fallback."""
-        
-        # Try different codecs in order of compatibility
-        codecs_to_try = [
-            ('X264', '.mp4'),    # Most compatible
-            ('MJPG', '.avi'),    # Good for older systems
-            ('XVID', '.avi'),    # Widely supported
-            ('mp4v', '.mp4'),    # OpenCV default
-            ('DIVX', '.avi'),    # Alternative
-        ]
-        
-        for codec, ext in codecs_to_try:
-            try:
-                # Adjust output path extension if needed
-                base_path = os.path.splitext(output_path)[0]
-                test_output_path = base_path + ext
-                
-                fourcc = cv2.VideoWriter_fourcc(*codec)
-                out = cv2.VideoWriter(test_output_path, fourcc, fps, (width, height))
-                
-                if out.isOpened():
-                    print(f"✅ Video writer initialized with codec: {codec} (format: {ext})")
-                    # Update the output path to match the successful format
-                    if test_output_path != output_path:
-                        print(f"📝 Output format changed to: {os.path.basename(test_output_path)}")
-                    return out, test_output_path
-                else:
-                    out.release()
-            except Exception as e:
-                print(f"⚠️ Codec {codec} failed: {e}")
-                continue
-        
-        print(f"❌ Error: Could not initialize video writer for any codec")
-        return None, None
-    
-    def _annotate_frame(self, frame, frame_data, frame_count):
-        """Annotate a single frame with detection results."""
-        
-        annotated_frame = frame.copy()
-        
-        # Check if frame has detection data
-        if not frame_data:
-            # No data available - add "no data" watermark
-            return self._add_no_data_watermark(annotated_frame, frame_count)
-        
-        # Check if frame was processed
-        if not frame_data.get('processed', False):
-            # Frame was not processed - add watermark
-            return self._add_not_processed_watermark(annotated_frame, frame_data)
-        
-        # Frame was processed - add detection results
-        if frame_data.get('detection_success', False):
-            # Successful detection
-            annotated_frame = self._draw_successful_detection(annotated_frame, frame_data)
-        else:
-            # Failed detection
-            annotated_frame = self._draw_failed_detection(annotated_frame, frame_data)
-        
-        # Add text overlay for all processed frames
-        annotated_frame = self._add_angle_text(annotated_frame, frame_data)
-        
-        return annotated_frame
-    
-    def _draw_successful_detection(self, frame, frame_data):
-        """Draw dots and lines for successful detection."""
-        
-        # Get center coordinates
-        centers = self._get_center_coordinates(frame_data)
-        red_center, green_center, blue_center = centers
-        
-        # Draw colored dots with outlines
-        if red_center:
-            cv2.circle(frame, red_center, 12, (0, 0, 255), -1)  # Red dot
-            cv2.circle(frame, red_center, 14, (255, 255, 255), 2)  # White outline
-            cv2.putText(frame, 'R', (red_center[0]-8, red_center[1]+5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-        
-        if green_center:
-            cv2.circle(frame, green_center, 12, (0, 255, 0), -1)  # Green dot
-            cv2.circle(frame, green_center, 14, (255, 255, 255), 2)  # White outline
-            cv2.putText(frame, 'G', (green_center[0]-8, green_center[1]+5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-        
-        if blue_center:
-            cv2.circle(frame, blue_center, 12, (255, 0, 0), -1)  # Blue dot
-            cv2.circle(frame, blue_center, 14, (255, 255, 255), 2)  # White outline
-            cv2.putText(frame, 'B', (blue_center[0]-8, blue_center[1]+5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-        
-        # Draw connecting lines
-        if red_center and green_center:
-            cv2.line(frame, red_center, green_center, (0, 255, 255), 4)  # Cyan line (disk)
-            # Add arrow to show direction
-            self._draw_arrow(frame, red_center, green_center, (0, 255, 255))
-        
-        if green_center and blue_center:
-            cv2.line(frame, green_center, blue_center, (255, 0, 255), 4)  # Magenta line (rod)
-            # Add arrow to show direction
-            self._draw_arrow(frame, green_center, blue_center, (255, 0, 255))
-        
-        return frame
-    
-    def _draw_failed_detection(self, frame, frame_data):
-        """Draw partial detection results for failed detections."""
-        
-        # Get center coordinates
-        centers = self._get_center_coordinates(frame_data)
-        red_center, green_center, blue_center = centers
-        
-        # Draw detected colors with gray outlines to indicate partial detection
-        if red_center:
-            cv2.circle(frame, red_center, 12, (0, 0, 255), -1)
-            cv2.circle(frame, red_center, 14, (128, 128, 128), 2)  # Gray outline
-            cv2.putText(frame, 'R', (red_center[0]-8, red_center[1]+5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (128, 128, 128), 2)
-        
-        if green_center:
-            cv2.circle(frame, green_center, 12, (0, 255, 0), -1)
-            cv2.circle(frame, green_center, 14, (128, 128, 128), 2)
-            cv2.putText(frame, 'G', (green_center[0]-8, green_center[1]+5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (128, 128, 128), 2)
-        
-        if blue_center:
-            cv2.circle(frame, blue_center, 12, (255, 0, 0), -1)
-            cv2.circle(frame, blue_center, 14, (128, 128, 128), 2)
-            cv2.putText(frame, 'B', (blue_center[0]-8, blue_center[1]+5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (128, 128, 128), 2)
-        
-        # Draw partial lines with dashed effect
-        if red_center and green_center:
-            self._draw_dashed_line(frame, red_center, green_center, (100, 100, 100))
-        
-        if green_center and blue_center:
-            self._draw_dashed_line(frame, green_center, blue_center, (100, 100, 100))
-        
-        return frame
-    
-    def _get_center_coordinates(self, frame_data):
-        """Extract center coordinates from frame data."""
-        
-        red_center = None
-        green_center = None
-        blue_center = None
-        
-        # Try to get coordinates from different possible column names
-        coordinate_patterns = [
-            ('red_center_x', 'red_center_y'),
-            ('green_center_x', 'green_center_y'),
-            ('blue_center_x', 'blue_center_y')
-        ]
-        
-        colors = ['red', 'green', 'blue']
-        centers = []
-        
-        for i, (x_col, y_col) in enumerate(coordinate_patterns):
-            if x_col in frame_data and y_col in frame_data:
-                x = frame_data[x_col]
-                y = frame_data[y_col]
-                if pd.notna(x) and pd.notna(y):
-                    centers.append((int(x), int(y)))
-                else:
-                    centers.append(None)
-            else:
-                centers.append(None)
-        
-        return centers
-    
-    def _draw_arrow(self, frame, start_point, end_point, color):
-        """Draw arrow at the end of a line."""
-        
-        # Calculate arrow direction
-        dx = end_point[0] - start_point[0]
-        dy = end_point[1] - start_point[1]
-        
-        # Calculate arrow length and angle
-        length = np.sqrt(dx*dx + dy*dy)
-        if length == 0:
-            return
-        
-        angle = np.arctan2(dy, dx)
-        
-        # Arrow parameters
-        arrow_length = 15
-        arrow_angle = 0.5
-        
-        # Calculate arrow points
-        x1 = int(end_point[0] - arrow_length * np.cos(angle - arrow_angle))
-        y1 = int(end_point[1] - arrow_length * np.sin(angle - arrow_angle))
-        x2 = int(end_point[0] - arrow_length * np.cos(angle + arrow_angle))
-        y2 = int(end_point[1] - arrow_length * np.sin(angle + arrow_angle))
-        
-        # Draw arrow
-        cv2.line(frame, end_point, (x1, y1), color, 3)
-        cv2.line(frame, end_point, (x2, y2), color, 3)
-    
-    def _draw_dashed_line(self, frame, start_point, end_point, color):
-        """Draw dashed line between two points."""
-        
-        # Calculate line parameters
-        dx = end_point[0] - start_point[0]
-        dy = end_point[1] - start_point[1]
-        length = np.sqrt(dx*dx + dy*dy)
-        
-        if length == 0:
-            return
-        
-        # Number of dashes
-        num_dashes = int(length // 10)
-        
-        for i in range(0, num_dashes, 2):  # Every other dash
-            start_ratio = i / num_dashes
-            end_ratio = min((i + 1) / num_dashes, 1.0)
-            
-            dash_start = (
-                int(start_point[0] + dx * start_ratio),
-                int(start_point[1] + dy * start_ratio)
-            )
-            dash_end = (
-                int(start_point[0] + dx * end_ratio),
-                int(start_point[1] + dy * end_ratio)
-            )
-            
-            cv2.line(frame, dash_start, dash_end, color, 2)
-    
-    def _add_angle_text(self, frame, frame_data):
-        """Add angle text overlay in the upper left corner."""
-        
-        # Create semi-transparent background for text
-        overlay = frame.copy()
-        
-        # Determine text content and styling based on detection success
-        if frame_data.get('detection_success', False):
-            disk_angle = frame_data.get('disk_angle', 0)
-            rod_angle = frame_data.get('rod_angle', 0)
-            
-            text_lines = [
-                f"Frame: {frame_data.get('frame_id', 0)}",
-                f"Disk: {disk_angle:.1f}°",
-                f"Rod: {rod_angle:.1f}°",
-                f"Status: SUCCESS"
-            ]
-            text_color = (0, 0, 0)  # Black text
-            bg_color = (0, 255, 0)  # Green background
-        else:
-            failure_reason = frame_data.get('failure_reason', 'Unknown')
-            colors_detected = frame_data.get('colors_detected', 0)
-            
-            text_lines = [
-                f"Frame: {frame_data.get('frame_id', 0)}",
-                f"Status: FAILED",
-                f"Reason: {failure_reason[:20]}",
-                f"Colors: {colors_detected}/3"
-            ]
-            text_color = (255, 255, 255)  # White text
-            bg_color = (0, 0, 180)  # Dark red background
-        
-        # Calculate text dimensions
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 0.6
-        thickness = 2
-        line_height = 25
-        
-        max_width = 0
-        for line in text_lines:
-            (w, h), _ = cv2.getTextSize(line, font, font_scale, thickness)
-            max_width = max(max_width, w)
-        
-        # Draw background rectangle
-        bg_height = len(text_lines) * line_height + 15
-        cv2.rectangle(overlay, (10, 10), (max_width + 25, bg_height), bg_color, -1)
-        
-        # Add transparency
-        alpha = 0.8
-        frame = cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0)
-        
-        # Draw text lines
-        for i, line in enumerate(text_lines):
-            y = 35 + i * line_height
-            cv2.putText(frame, line, (20, y), font, font_scale, text_color, thickness)
-        
-        return frame
-    
-    def _add_not_processed_watermark(self, frame, frame_data):
-        """Add 'NOT PROCESSED' watermark for unprocessed frames."""
-        
-        # Get frame dimensions
-        height, width = frame.shape[:2]
-        
-        # Add semi-transparent overlay
-        overlay = frame.copy()
-        
-        # Frame number in corner
-        frame_id = frame_data.get('frame_id', 0)
-        cv2.rectangle(overlay, (10, 10), (200, 50), (200, 200, 200), -1)
-        cv2.putText(overlay, f"Frame: {frame_id}", (20, 35), 
-                   cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
-        
-        # Large watermark in center
-        watermark_text = "NOT PROCESSED"
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 2.5
-        thickness = 4
-        
-        # Get text size
-        (text_width, text_height), _ = cv2.getTextSize(watermark_text, font, font_scale, thickness)
-        
-        # Calculate position (center of frame)
-        x = (width - text_width) // 2
-        y = (height + text_height) // 2
-        
-        # Draw text with background
-        cv2.rectangle(overlay, (x-20, y-text_height-15), (x+text_width+20, y+15), (100, 100, 100), -1)
-        cv2.putText(overlay, watermark_text, (x, y), font, font_scale, (255, 255, 255), thickness)
-        
-        # Skip reason if available
-        skip_reason = frame_data.get('skip_reason', '')
-        if skip_reason:
-            reason_text = f"Reason: {skip_reason[:40]}"
-            cv2.putText(overlay, reason_text, (x, y + 50), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.8, (200, 200, 200), 2)
-        
-        # Blend with original frame
-        alpha = 0.7
-        frame = cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0)
-        
-        return frame
-    
-    def _add_no_data_watermark(self, frame, frame_count):
-        """Add 'NO DATA' watermark for frames without detection data."""
-        
-        # Get frame dimensions
-        height, width = frame.shape[:2]
-        
-        # Add semi-transparent overlay
-        overlay = frame.copy()
-        
-        # Frame number in corner
-        cv2.rectangle(overlay, (10, 10), (200, 50), (200, 200, 200), -1)
-        cv2.putText(overlay, f"Frame: {frame_count}", (20, 35), 
-                   cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
-        
-        # Large watermark in center
-        watermark_text = "NO DATA"
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 3.0
-        thickness = 5
-        
-        # Get text size
-        (text_width, text_height), _ = cv2.getTextSize(watermark_text, font, font_scale, thickness)
-        
-        # Calculate position (center of frame)
-        x = (width - text_width) // 2
-        y = (height + text_height) // 2
-        
-        # Draw text with background
-        cv2.rectangle(overlay, (x-20, y-text_height-15), (x+text_width+20, y+15), (50, 50, 50), -1)
-        cv2.putText(overlay, watermark_text, (x, y), font, font_scale, (255, 255, 255), thickness)
-        
-        # Blend with original frame
-        alpha = 0.6
-        frame = cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0)
-        
-        return frame
-    
-    def list_csv_files(self, directory):
-        """List all CSV files in a directory that look like detection results."""
-        
-        if not os.path.exists(directory):
-            print(f"Directory not found: {directory}")
-            return []
-        
-        csv_files = []
-        for filename in os.listdir(directory):
-            if filename.endswith('.csv') and ('frame' in filename.lower() or 'detection' in filename.lower()):
-                csv_files.append(os.path.join(directory, filename))
-        
-        return sorted(csv_files)
-
-
-def main():
-    """Main function with command line interface."""
-    
-    parser = argparse.ArgumentParser(
-        description="Create annotated videos from pendulum detection CSV results",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  # Basic usage
-  python video_annotator.py video.mp4 detections.csv
-  
-  # Specify output path
-  python video_annotator.py video.mp4 detections.csv --output annotated_video.mp4
-  
-  # List available CSV files
-  python video_annotator.py --list-csv /path/to/results/
-  
-  # Quiet mode
-  python video_annotator.py video.mp4 detections.csv --quiet
+    def angle_difference(self, a1, a2):
         """
-    )
+        Calculate the shortest angular distance between two angles.
+        
+        Args:
+            a1, a2 (float or array): Angles in radians
+            
+        Returns:
+            float or array: Angular difference in range [-π, π]
+        """
+        diff = a1 - a2
+        return (diff + np.pi) % (2 * np.pi) - np.pi
     
-    parser.add_argument('video_path', nargs='?', help='Path to input video file')
-    parser.add_argument('csv_path', nargs='?', help='Path to detection results CSV file')
-    parser.add_argument('--output', '-o', help='Output path for annotated video')
-    parser.add_argument('--quiet', '-q', action='store_true', help='Suppress progress output')
-    parser.add_argument('--list-csv', help='List CSV files in specified directory')
+    def degrees_to_radians(self, degrees):
+        """Convert degrees to radians."""
+        return degrees * np.pi / 180
     
-    args = parser.parse_args()
+    def radians_to_degrees(self, radians):
+        """Convert radians to degrees."""
+        return radians * 180 / np.pi
     
-    annotator = VideoAnnotator()
-    
-    # Handle list CSV files option
-    if args.list_csv:
-        csv_files = annotator.list_csv_files(args.list_csv)
-        if csv_files:
-            print(f"📊 Found {len(csv_files)} CSV files in {args.list_csv}:")
-            for i, csv_file in enumerate(csv_files, 1):
-                print(f"  {i}. {os.path.basename(csv_file)}")
-        else:
-            print(f"📊 No CSV files found in {args.list_csv}")
-        return 0
-    
-    # Check required arguments
-    if not args.video_path or not args.csv_path:
-        parser.print_help()
-        return 1
-    
-    # Create annotated video
-    try:
-        output_path = annotator.create_annotated_video(
-            args.video_path, 
-            args.csv_path, 
-            args.output,
-            not args.quiet
+    def prepare_data(self):
+        """
+        Prepare and merge the simulation and detection data.
+        Handles time alignment and angle normalization.
+        """
+        # Prepare simulation data
+        sim_data = self.simulation_df.copy()
+        
+        # Normalize simulation angles to [0, 2π]
+        sim_data['alpha_normalized'] = self.normalize_angle(sim_data['alpha'])
+        sim_data['beta_normalized'] = self.normalize_angle(sim_data['beta'])
+        
+        # Prepare detection data and calculate detection statistics
+        det_data_original = self.detection_df.copy()
+        
+        # Calculate detection statistics
+        total_detections = len(det_data_original)
+        successful_detections = len(det_data_original[det_data_original['detection_success'] == True])
+        failed_detections = total_detections - successful_detections
+        success_rate = (successful_detections / total_detections) * 100 if total_detections > 0 else 0
+        
+        self.detection_stats = {
+            'total_frames': total_detections,
+            'successful_detections': successful_detections,
+            'failed_detections': failed_detections,
+            'success_rate': success_rate
+        }
+        
+        # Filter only successful detections
+        det_data = det_data_original[det_data_original['detection_success'] == True].copy()
+        
+        if len(det_data) == 0:
+            raise ValueError("No successful detections found in the detection data!")
+        
+        # Convert detection angles from degrees to radians if needed
+        # Assuming detection angles are in radians based on the values shown
+        det_data['disk_angle_normalized'] = self.normalize_angle(det_data['disk_angle'])
+        det_data['rod_angle_normalized'] = self.normalize_angle(det_data['rod_angle'])
+        
+        # Create a time-based index for alignment
+        # Assuming frame_id corresponds to time steps
+        det_data['time_estimate'] = (det_data['frame_id'] - 1) * 0.01  # 10ms intervals
+        
+        # Merge datasets based on time
+        # Find closest time matches
+        merged_data = []
+        
+        for _, det_row in det_data.iterrows():
+            det_time = det_row['time_estimate']
+            
+            # Find closest simulation time
+            time_diffs = np.abs(sim_data['time'] - det_time)
+            closest_idx = time_diffs.idxmin()
+            sim_row = sim_data.loc[closest_idx]
+            
+            # Only include if time difference is reasonable (within 1ms)
+            if time_diffs[closest_idx] <= 0.001:
+                merged_data.append({
+                    'time': sim_row['time'],
+                    'frame_id': det_row['frame_id'],
+                    'sim_alpha': sim_row['alpha_normalized'],
+                    'sim_beta': sim_row['beta_normalized'],
+                    'det_disk_angle': det_row['disk_angle_normalized'],
+                    'det_rod_angle': det_row['rod_angle_normalized'],
+                    'sim_alpha_raw': sim_row['alpha'],
+                    'sim_beta_raw': sim_row['beta'],
+                    'det_disk_angle_raw': det_row['disk_angle'],
+                    'det_rod_angle_raw': det_row['rod_angle']
+                })
+        
+        self.merged_df = pd.DataFrame(merged_data)
+        
+        if len(self.merged_df) == 0:
+            raise ValueError("No matching data points found between simulation and detection!")
+        
+        # Calculate angle differences
+        self.merged_df['alpha_error'] = self.angle_difference(
+            self.merged_df['det_disk_angle'], 
+            self.merged_df['sim_alpha']
+        )
+        self.merged_df['beta_error'] = self.angle_difference(
+            self.merged_df['det_rod_angle'], 
+            self.merged_df['sim_beta']
         )
         
-        if output_path:
-            print(f"\n🎉 Success! Annotated video created at: {output_path}")
-            return 0
-        else:
-            print(f"\n❌ Failed to create annotated video")
-            return 1
+        # Convert errors to degrees for easier interpretation
+        self.merged_df['alpha_error_deg'] = self.radians_to_degrees(self.merged_df['alpha_error'])
+        self.merged_df['beta_error_deg'] = self.radians_to_degrees(self.merged_df['beta_error'])
+        
+        print(f"Detection Success Rate: {success_rate:.1f}% ({successful_detections}/{total_detections})")
+        print(f"Failed detections: {failed_detections}")
+        print(f"Successfully merged {len(self.merged_df)} data points for comparison")
+        
+    def calculate_statistics(self):
+        """
+        Calculate comprehensive statistics for angle detection performance.
+        
+        Returns:
+            dict: Dictionary containing various statistics
+        """
+        if self.merged_df is None:
+            self.prepare_data()
             
+        stats_dict = {}
+        
+        # Alpha (disk_angle) statistics
+        alpha_errors = self.merged_df['alpha_error_deg']
+        stats_dict['alpha'] = {
+            'mean_error_deg': np.mean(alpha_errors),
+            'std_error_deg': np.std(alpha_errors),
+            'rmse_deg': np.sqrt(np.mean(alpha_errors**2)),
+            'mae_deg': np.mean(np.abs(alpha_errors)),
+            'max_error_deg': np.max(np.abs(alpha_errors)),
+            'median_error_deg': np.median(alpha_errors),
+            'q25_error_deg': np.percentile(alpha_errors, 25),
+            'q75_error_deg': np.percentile(alpha_errors, 75),
+            'correlation': stats.pearsonr(
+                self.merged_df['sim_alpha'], 
+                self.merged_df['det_disk_angle']
+            )[0]
+        }
+        
+        # Beta (rod_angle) statistics
+        beta_errors = self.merged_df['beta_error_deg']
+        stats_dict['beta'] = {
+            'mean_error_deg': np.mean(beta_errors),
+            'std_error_deg': np.std(beta_errors),
+            'rmse_deg': np.sqrt(np.mean(beta_errors**2)),
+            'mae_deg': np.mean(np.abs(beta_errors)),
+            'max_error_deg': np.max(np.abs(beta_errors)),
+            'median_error_deg': np.median(beta_errors),
+            'q25_error_deg': np.percentile(beta_errors, 25),
+            'q75_error_deg': np.percentile(beta_errors, 75),
+            'correlation': stats.pearsonr(
+                self.merged_df['sim_beta'], 
+                self.merged_df['det_rod_angle']
+            )[0]
+        }
+        
+        return stats_dict
+    
+    def print_statistics(self):
+        """Print formatted statistics."""
+        stats = self.calculate_statistics()
+        
+        print("="*80)
+        print("ANGLE DETECTION PERFORMANCE STATISTICS")
+        print("="*80)
+        
+        # Print detection success statistics
+        print(f"\nDETECTION SUCCESS STATISTICS:")
+        print(f"  Total Frames:        {self.detection_stats['total_frames']:8d}")
+        print(f"  Successful:          {self.detection_stats['successful_detections']:8d}")
+        print(f"  Failed:              {self.detection_stats['failed_detections']:8d}")
+        print(f"  Success Rate:        {self.detection_stats['success_rate']:8.1f}%")
+        
+        for angle_name, angle_stats in stats.items():
+            angle_display = "Alpha (Disk Angle)" if angle_name == 'alpha' else "Beta (Rod Angle)"
+            print(f"\n{angle_display}:")
+            print(f"  Mean Error:        {angle_stats['mean_error_deg']:8.3f}°")
+            print(f"  Standard Deviation: {angle_stats['std_error_deg']:8.3f}°")
+            print(f"  RMSE:              {angle_stats['rmse_deg']:8.3f}°")
+            print(f"  MAE:               {angle_stats['mae_deg']:8.3f}°")
+            print(f"  Maximum Error:     {angle_stats['max_error_deg']:8.3f}°")
+            print(f"  Median Error:      {angle_stats['median_error_deg']:8.3f}°")
+            print(f"  25th Percentile:   {angle_stats['q25_error_deg']:8.3f}°")
+            print(f"  75th Percentile:   {angle_stats['q75_error_deg']:8.3f}°")
+            print(f"  Correlation:       {angle_stats['correlation']:8.3f}")
+    
+    def plot_comparisons(self, figsize=(15, 12)):
+        """
+        Create comprehensive visualization plots.
+        
+        Args:
+            figsize (tuple): Figure size for plots
+        """
+        if self.merged_df is None:
+            self.prepare_data()
+            
+        fig, axes = plt.subplots(3, 2, figsize=figsize)
+        fig.suptitle('Angle Detection Performance Analysis', fontsize=16, fontweight='bold')
+        
+        # Time series comparison
+        axes[0, 0].plot(self.merged_df['time'], self.radians_to_degrees(self.merged_df['sim_alpha']), 
+                       'b-', label='Simulation Alpha', linewidth=2)
+        axes[0, 0].plot(self.merged_df['time'], self.radians_to_degrees(self.merged_df['det_disk_angle']), 
+                       'r--', label='Detected Disk Angle', linewidth=2)
+        axes[0, 0].set_xlabel('Time (s)')
+        axes[0, 0].set_ylabel('Alpha/Disk Angle (degrees)')
+        axes[0, 0].set_title('Alpha Angle Comparison Over Time')
+        axes[0, 0].legend()
+        axes[0, 0].grid(True, alpha=0.3)
+        
+        axes[0, 1].plot(self.merged_df['time'], self.radians_to_degrees(self.merged_df['sim_beta']), 
+                       'b-', label='Simulation Beta', linewidth=2)
+        axes[0, 1].plot(self.merged_df['time'], self.radians_to_degrees(self.merged_df['det_rod_angle']), 
+                       'r--', label='Detected Rod Angle', linewidth=2)
+        axes[0, 1].set_xlabel('Time (s)')
+        axes[0, 1].set_ylabel('Beta/Rod Angle (degrees)')
+        axes[0, 1].set_title('Beta Angle Comparison Over Time')
+        axes[0, 1].legend()
+        axes[0, 1].grid(True, alpha=0.3)
+        
+        # Error time series
+        axes[1, 0].plot(self.merged_df['time'], self.merged_df['alpha_error_deg'], 
+                       'g-', linewidth=2)
+        axes[1, 0].set_xlabel('Time (s)')
+        axes[1, 0].set_ylabel('Alpha Error (degrees)')
+        axes[1, 0].set_title('Alpha Detection Error Over Time')
+        axes[1, 0].grid(True, alpha=0.3)
+        axes[1, 0].axhline(y=0, color='k', linestyle='--', alpha=0.5)
+        
+        axes[1, 1].plot(self.merged_df['time'], self.merged_df['beta_error_deg'], 
+                       'g-', linewidth=2)
+        axes[1, 1].set_xlabel('Time (s)')
+        axes[1, 1].set_ylabel('Beta Error (degrees)')
+        axes[1, 1].set_title('Beta Detection Error Over Time')
+        axes[1, 1].grid(True, alpha=0.3)
+        axes[1, 1].axhline(y=0, color='k', linestyle='--', alpha=0.5)
+        
+        # Error histograms
+        axes[2, 0].hist(self.merged_df['alpha_error_deg'], bins=30, alpha=0.7, 
+                       color='blue', edgecolor='black')
+        axes[2, 0].set_xlabel('Alpha Error (degrees)')
+        axes[2, 0].set_ylabel('Frequency')
+        axes[2, 0].set_title('Alpha Error Distribution')
+        axes[2, 0].axvline(x=0, color='r', linestyle='--', linewidth=2)
+        axes[2, 0].grid(True, alpha=0.3)
+        
+        axes[2, 1].hist(self.merged_df['beta_error_deg'], bins=30, alpha=0.7, 
+                       color='orange', edgecolor='black')
+        axes[2, 1].set_xlabel('Beta Error (degrees)')
+        axes[2, 1].set_ylabel('Frequency')
+        axes[2, 1].set_title('Beta Error Distribution')
+        axes[2, 1].axvline(x=0, color='r', linestyle='--', linewidth=2)
+        axes[2, 1].grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+    
+    def plot_error_analysis(self, figsize=(15, 10), save_plot=True):
+        """
+        Create comprehensive error analysis with box plots and other visualizations.
+        
+        Args:
+            figsize (tuple): Figure size for plots
+            save_plot (bool): Whether to save the plot
+        """
+        if self.merged_df is None:
+            self.prepare_data()
+            
+        # Set up the plot style
+        plt.style.use('seaborn-v0_8')
+        fig, axes = plt.subplots(2, 3, figsize=figsize)
+        fig.suptitle('Comprehensive Angle Detection Error Analysis', fontsize=16, fontweight='bold')
+        
+        # Prepare data for box plots
+        error_data = pd.DataFrame({
+            'Alpha Error (°)': self.merged_df['alpha_error_deg'],
+            'Beta Error (°)': self.merged_df['beta_error_deg']
+        })
+        
+        # Box plot comparison
+        axes[0, 0].boxplot([self.merged_df['alpha_error_deg'], self.merged_df['beta_error_deg']], 
+                          labels=['Alpha (Disk)', 'Beta (Rod)'],
+                          patch_artist=True,
+                          boxprops=dict(facecolor='lightblue', alpha=0.7),
+                          medianprops=dict(color='red', linewidth=2))
+        axes[0, 0].set_ylabel('Error (degrees)')
+        axes[0, 0].set_title('Error Distribution Comparison')
+        axes[0, 0].grid(True, alpha=0.3)
+        axes[0, 0].axhline(y=0, color='black', linestyle='--', alpha=0.5)
+        
+        # Violin plot for more detailed distribution
+        error_data_melted = pd.melt(error_data, var_name='Angle Type', value_name='Error (degrees)')
+        sns.violinplot(data=error_data_melted, x='Angle Type', y='Error (degrees)', 
+                      ax=axes[0, 1], palette=['lightcoral', 'lightgreen'])
+        axes[0, 1].set_title('Detailed Error Distribution (Violin Plot)')
+        axes[0, 1].grid(True, alpha=0.3)
+        axes[0, 1].axhline(y=0, color='black', linestyle='--', alpha=0.5)
+        
+        # Absolute error comparison
+        abs_alpha_error = np.abs(self.merged_df['alpha_error_deg'])
+        abs_beta_error = np.abs(self.merged_df['beta_error_deg'])
+        
+        axes[0, 2].boxplot([abs_alpha_error, abs_beta_error], 
+                          labels=['Alpha (Disk)', 'Beta (Rod)'],
+                          patch_artist=True,
+                          boxprops=dict(facecolor='orange', alpha=0.7),
+                          medianprops=dict(color='red', linewidth=2))
+        axes[0, 2].set_ylabel('Absolute Error (degrees)')
+        axes[0, 2].set_title('Absolute Error Distribution')
+        axes[0, 2].grid(True, alpha=0.3)
+        
+        # Error over time
+        axes[1, 0].plot(self.merged_df['time'], abs_alpha_error, 
+                       'b-', alpha=0.7, linewidth=1, label='Alpha')
+        axes[1, 0].plot(self.merged_df['time'], abs_beta_error, 
+                       'r-', alpha=0.7, linewidth=1, label='Beta')
+        axes[1, 0].set_xlabel('Time (s)')
+        axes[1, 0].set_ylabel('Absolute Error (degrees)')
+        axes[1, 0].set_title('Absolute Error Evolution')
+        axes[1, 0].legend()
+        axes[1, 0].grid(True, alpha=0.3)
+        
+        # Cumulative distribution of errors
+        alpha_sorted = np.sort(abs_alpha_error)
+        beta_sorted = np.sort(abs_beta_error)
+        alpha_cum = np.arange(1, len(alpha_sorted) + 1) / len(alpha_sorted) * 100
+        beta_cum = np.arange(1, len(beta_sorted) + 1) / len(beta_sorted) * 100
+        
+        axes[1, 1].plot(alpha_sorted, alpha_cum, 'b-', linewidth=2, label='Alpha (Disk)')
+        axes[1, 1].plot(beta_sorted, beta_cum, 'r-', linewidth=2, label='Beta (Rod)')
+        axes[1, 1].set_xlabel('Absolute Error (degrees)')
+        axes[1, 1].set_ylabel('Cumulative Percentage (%)')
+        axes[1, 1].set_title('Cumulative Error Distribution')
+        axes[1, 1].legend()
+        axes[1, 1].grid(True, alpha=0.3)
+        
+        # Detection success rate and statistics summary
+        axes[1, 2].axis('off')
+        stats_text = f"""Detection Statistics:
+        
+Total Frames: {self.detection_stats['total_frames']}
+Successful: {self.detection_stats['successful_detections']}
+Failed: {self.detection_stats['failed_detections']}
+Success Rate: {self.detection_stats['success_rate']:.1f}%
+
+Alpha Error Summary:
+Mean: {np.mean(abs_alpha_error):.2f}°
+Median: {np.median(abs_alpha_error):.2f}°
+95th percentile: {np.percentile(abs_alpha_error, 95):.2f}°
+
+Beta Error Summary:
+Mean: {np.mean(abs_beta_error):.2f}°
+Median: {np.median(abs_beta_error):.2f}°
+95th percentile: {np.percentile(abs_beta_error, 95):.2f}°"""
+        
+        axes[1, 2].text(0.05, 0.95, stats_text, transform=axes[1, 2].transAxes,
+                       fontsize=10, verticalalignment='top', fontfamily='monospace',
+                       bbox=dict(boxstyle='round', facecolor='lightgray', alpha=0.8))
+        
+        plt.tight_layout()
+        
+        if save_plot:
+            # Ensure save directory exists
+            os.makedirs(self.save_dir, exist_ok=True)
+            plot_path = os.path.join(self.save_dir, 'angle_error_analysis.png')
+            plt.savefig(plot_path, dpi=300, bbox_inches='tight')
+            print(f"Error analysis plot saved to: {plot_path}")
+        
+        plt.show()
+        
+        return fig
+        
+    def plot_scatter_comparison(self, figsize=(12, 5)):
+        """
+        Create scatter plots showing correlation between simulation and detection.
+        
+        Args:
+            figsize (tuple): Figure size for plots
+        """
+        if self.merged_df is None:
+            self.prepare_data()
+            
+        fig, axes = plt.subplots(1, 2, figsize=figsize)
+        fig.suptitle('Simulation vs Detection Scatter Plots', fontsize=14, fontweight='bold')
+        
+        # Alpha scatter plot
+        axes[0].scatter(self.radians_to_degrees(self.merged_df['sim_alpha']), 
+                       self.radians_to_degrees(self.merged_df['det_disk_angle']), 
+                       alpha=0.6, c='blue')
+        
+        # Perfect correlation line
+        alpha_min = min(self.radians_to_degrees(self.merged_df['sim_alpha']).min(),
+                       self.radians_to_degrees(self.merged_df['det_disk_angle']).min())
+        alpha_max = max(self.radians_to_degrees(self.merged_df['sim_alpha']).max(),
+                       self.radians_to_degrees(self.merged_df['det_disk_angle']).max())
+        axes[0].plot([alpha_min, alpha_max], [alpha_min, alpha_max], 'r--', linewidth=2, label='Perfect correlation')
+        
+        axes[0].set_xlabel('Simulation Alpha (degrees)')
+        axes[0].set_ylabel('Detected Disk Angle (degrees)')
+        axes[0].set_title('Alpha: Simulation vs Detection')
+        axes[0].legend()
+        axes[0].grid(True, alpha=0.3)
+        
+        # Beta scatter plot
+        axes[1].scatter(self.radians_to_degrees(self.merged_df['sim_beta']), 
+                       self.radians_to_degrees(self.merged_df['det_rod_angle']), 
+                       alpha=0.6, c='orange')
+        
+        # Perfect correlation line
+        beta_min = min(self.radians_to_degrees(self.merged_df['sim_beta']).min(),
+                      self.radians_to_degrees(self.merged_df['det_rod_angle']).min())
+        beta_max = max(self.radians_to_degrees(self.merged_df['sim_beta']).max(),
+                      self.radians_to_degrees(self.merged_df['det_rod_angle']).max())
+        axes[1].plot([beta_min, beta_max], [beta_min, beta_max], 'r--', linewidth=2, label='Perfect correlation')
+        
+        axes[1].set_xlabel('Simulation Beta (degrees)')
+        axes[1].set_ylabel('Detected Rod Angle (degrees)')
+        axes[1].set_title('Beta: Simulation vs Detection')
+        axes[1].legend()
+        axes[1].grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+    
+    def save_results(self, output_file='angle_comparison_results.csv'):
+        """
+        Save the merged comparison data to a CSV file.
+        
+        Args:
+            output_file (str): Output filename
+        """
+        if self.merged_df is None:
+            self.prepare_data()
+        
+        # Ensure save directory exists
+        os.makedirs(self.save_dir, exist_ok=True)
+        full_path = os.path.join(self.save_dir, output_file)
+        
+        self.merged_df.to_csv(full_path, index=False)
+        print(f"Results saved to {full_path}")
+
+def main():
+    """
+    Main function to run the angle comparison analysis.
+    Update the file paths below to point to your CSV files.
+    """
+    
+    # Update these paths to your actual CSV files and save directory
+    simulation_csv = "stephan/Input/100FPS.csv"  # Your simulation CSV file
+    detection_csv = "stephan/detection_results/all_frames_100FPS_20250718_175701.csv"    # Your detection CSV file
+    save_directory = "stephan/comparison"            # Directory to save outputs
+    
+    try:
+        # Create comparator instance
+        comparator = AngleComparator(simulation_csv, detection_csv, save_directory)
+        
+        # Prepare data
+        print("Preparing and merging data...")
+        comparator.prepare_data()
+        
+        # Print statistics
+        print("\nCalculating and displaying statistics...")
+        comparator.print_statistics()
+        
+        # Create comprehensive error analysis plot
+        print("\nGenerating comprehensive error analysis...")
+        comparator.plot_error_analysis(save_plot=True)
+        
+        # Create other visualizations
+        print("\nGenerating additional plots...")
+        comparator.plot_comparisons()
+        comparator.plot_scatter_comparison()
+        
+        # Save results
+        print("\nSaving results...")
+        comparator.save_results()
+        
+        print(f"\nAnalysis complete! All outputs saved to: {save_directory}")
+        
+    except FileNotFoundError as e:
+        print(f"Error: Could not find CSV file. Please check the file paths.")
+        print(f"Expected files: {simulation_csv}, {detection_csv}")
     except Exception as e:
-        print(f"❌ Error: {e}")
-        return 1
-
-
-    def check_video_playback_options(self, video_path):
-        """Check what video playback options are available on the system."""
-        
-        print(f"\n🔍 Checking video playback options for: {os.path.basename(video_path)}")
-        
-        # Check if video file exists and get info
-        if not os.path.exists(video_path):
-            print(f"❌ Video file not found: {video_path}")
-            return
-        
-        file_size = os.path.getsize(video_path) / 1024 / 1024
-        print(f"📊 File size: {file_size:.2f} MB")
-        
-        # Check available video players
-        players_to_check = [
-            ('vlc', 'VLC Media Player'),
-            ('omxplayer', 'OMXPlayer (Raspberry Pi)'),
-            ('mpv', 'MPV Player'),
-            ('mplayer', 'MPlayer'),
-            ('totem', 'Totem (GNOME)'),
-            ('firefox', 'Firefox Browser'),
-            ('chromium-browser', 'Chromium Browser'),
-        ]
-        
-        available_players = []
-        
-        for cmd, name in players_to_check:
-            try:
-                import subprocess
-                result = subprocess.run(['which', cmd], capture_output=True, text=True)
-                if result.returncode == 0:
-                    available_players.append((cmd, name))
-            except:
-                pass
-        
-        if available_players:
-            print(f"✅ Available video players:")
-            for cmd, name in available_players:
-                print(f"   • {name}: {cmd} {video_path}")
-        else:
-            print(f"❌ No common video players found")
-            print(f"💡 Install VLC: sudo apt install vlc")
-        
-        # Check Python video capabilities
-        try:
-            import cv2
-            cap = cv2.VideoCapture(video_path)
-            if cap.isOpened():
-                print(f"✅ OpenCV can read the video")
-                cap.release()
-            else:
-                print(f"❌ OpenCV cannot read the video")
-        except:
-            print(f"❌ OpenCV not available")
-        
-        # Provide conversion suggestions
-        print(f"\n🔧 Conversion options:")
-        print(f"   • Convert to different format:")
-        print(f"     ffmpeg -i {video_path} -c:v libx264 -c:a aac output.mp4")
-        print(f"   • Reduce quality for compatibility:")
-        print(f"     ffmpeg -i {video_path} -vf scale=320:240 -r 30 small.mp4")
-        print(f"   • Extract frames as images:")
-        print(f"     ffmpeg -i {video_path} -vf fps=1 frame_%04d.png")
-
+        print(f"Error during analysis: {str(e)}")
 
 if __name__ == "__main__":
-    # For standalone usage without command line arguments
-    if len(os.sys.argv) == 1:
-        print("🎬 Video Annotator - Standalone Mode")
-        print("=" * 50)
-        
-        # Example usage - modify these paths as needed
-        video_path = "stephan/Input/100FPS.mp4"
-        csv_path = "stephan/detection_results/all_frames_100FPS_20250718_175701.csv"  # Updated with actual filename
-        
-        # Check if files exist
-        if not os.path.exists(video_path):
-            print(f"❌ Video file not found: {video_path}")
-            print("Please update the video_path variable in the script")
-        elif not os.path.exists(csv_path):
-            print(f"❌ CSV file not found: {csv_path}")
-            print("Please update the csv_path variable in the script")
-            
-            # Try to find CSV files in the directory
-            csv_dir = os.path.dirname(csv_path)
-            if os.path.exists(csv_dir):
-                annotator = VideoAnnotator()
-                csv_files = annotator.list_csv_files(csv_dir)
-                if csv_files:
-                    print(f"\n📊 Available CSV files in {csv_dir}:")
-                    for i, csv_file in enumerate(csv_files, 1):
-                        print(f"  {i}. {os.path.basename(csv_file)}")
-                    print(f"\nUpdate csv_path to use one of these files")
-        else:
-            # Create annotated video
-            annotator = VideoAnnotator()
-            output_path = annotator.create_annotated_video(video_path, csv_path)
-            
-            if output_path:
-                print(f"\n🎉 Success! Annotated video created at: {output_path}")
-                
-            else:
-                print(f"\n❌ Failed to create annotated video")
-                print(f"💡 Try installing additional video codecs:")
-                print(f"   sudo apt install libavcodec-extra")
-    else:
-        # Use command line interface
-        exit(main())
+    main()
