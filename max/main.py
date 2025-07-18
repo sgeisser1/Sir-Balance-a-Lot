@@ -17,7 +17,7 @@ print("Configuration loaded:", config)
 system = DiskRod(config)
 engine = PhysicsEngine(system, integrator=rk4_step, dt=0.001)
 
-initial_state = [np.deg2rad(45), 0.0, np.deg2rad(-45), 0.0]  # [alpha, alpha_dot, beta, beta_dot]
+initial_state = [np.deg2rad(30), 0.0, np.deg2rad(150), 0.0]  # [alpha, alpha_dot, beta, beta_dot]
 
 history = engine.run_simulation(config['simulation']['duration'], 
                                 initial_state, 
