@@ -21,17 +21,30 @@ class DiskRod(BaseSystem):
         self.m_d = self.config['disk']['mass']
         self.R = self.config['disk']['radius']
         self.r = self.config['disk']['position_joint']   # Radial distance from disk center to rod joint
-        self.I_d = self.config['disk']['inertia']
+        # self.I_d = self.config['disk']['inertia']
+        self.I_d = 1/2 * self.m_d * self.R**2
 
         self.m_r = self.config['rod']['mass']
         self.L = self.config['rod']['length']
-        self.I_r = self.config['rod']['inertia']
+        self.hinge_position = self.config['rod']['position_joint']
+        self.hinge_relative = self.hinge_position / self.L
+        # self.I_r = self.config['rod']['inertia']
+        self.I_r = self._calculate_rod_inertia()
 
-        # For now, let's assume rod is hinged at 10% of total length
-        # (For higher precision, I_r would need to be adjusted too!)
-        self.hinge_relative = 0.1
-        self.hinge_position = self.hinge_relative * self.L
         self.rod_diameter = self.hinge_relative * self.L # Some arbitrary definition for visualization
+
+    def _calculate_rod_inertia(self) -> float:
+        """Calculates moment of inertia of the rod w.r.t. hinge."""
+        a = -self.hinge_position
+        b = self.L - self.hinge_position
+        density_per_length = self.m_r / self.L
+        I_r = 1/3 * density_per_length * (b**3 - a**3)  # Parallel axis theorem
+
+        # Check with parallel axis theorem
+        I_r_check = 1/12 * self.m_r * self.L**2 + self.m_r * (self.L/2 - self.hinge_position)**2
+
+        assert np.isclose(I_r, I_r_check), f"Calculated inertia {I_r} does not match parallel axis theorem {I_r_check}."
+        return 1/3 * density_per_length * (b**3 - a**3)
 
     def _M(self, state: np.array) -> np.array:
         """Returns mass matrix M for a given state."""
@@ -132,15 +145,21 @@ class DiskRod(BaseSystem):
         self.endeffector = Circle(xy=(0, 0), radius=self.rod_diameter*0.5,
                                   facecolor='blue', animated=True)
         
-
-        # Add the patches to the axes
-        ax.add_patch(self.disk)
-        ax.add_patch(self.rod)
-        # Markers
+        # States overlay
+        self.state_text = ax.text(1.02, 1.0, '', transform=ax.transAxes,
+                                  ha='left', va='top', fontsize=8, color='black',
+                                  bbox=dict(facecolor='white', alpha=0.8, edgecolor='none', boxstyle='round'))
+        
+        # Add items in correct order
+        ax.add_patch(self.disk)  # Disk first, so it is at the bottom
         ax.add_patch(self.center)
+        ax.add_patch(self.rod)
         ax.add_patch(self.hinge)
         ax.add_patch(self.endeffector)
-        
+    
+        # Add the state text
+        ax.add_artist(self.state_text)
+
         return
     
     def _get_rod_hinge_position(self, state: np.array) -> np.array:
@@ -171,4 +190,12 @@ class DiskRod(BaseSystem):
         # End effector marker
         end_effector = hinge + np.matmul(C, np.array([0, self.L*(1- self.hinge_relative)-self.rod_diameter/2]))
         self.endeffector.set(center=end_effector)
+
+        # --- State text ---
+        state_text = f"Time: {timestamp:.2f}s\n"
+        state_text += f"Alpha: {np.rad2deg(state[0]):.2f}°\n"
+        state_text += f"Alpha Dot: {state[1]:.2f} rad/s\n"
+        state_text += f"Beta: {np.rad2deg(state[2]):.2f}°\n"
+        state_text += f"Beta Dot: {state[3]:.2f} rad/s"
+        self.state_text.set_text(state_text)
 

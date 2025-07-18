@@ -17,7 +17,7 @@ print("Configuration loaded:", config)
 system = DiskRod(config)
 engine = PhysicsEngine(system, integrator=rk4_step, dt=0.001)
 
-initial_state = [np.deg2rad(30), 0.0, np.deg2rad(150), 0.0]  # [alpha, alpha_dot, beta, beta_dot]
+initial_state = [np.deg2rad(-45), -1.4, np.deg2rad(-45), 0.0]  # [alpha, alpha_dot, beta, beta_dot]
 
 history = engine.run_simulation(config['simulation']['duration'], 
                                 initial_state, 
@@ -38,4 +38,4 @@ print(f"Total steps: {len(history['states'])}")
 
 # Visualize the results
 visualizer = Visualizer(history, config, system)
-visualizer.animation(history)
+visualizer.create_animation(history, fps=100, filename="100FPS_v2")
