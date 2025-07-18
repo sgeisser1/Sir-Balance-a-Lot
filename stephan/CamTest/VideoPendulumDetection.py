@@ -75,7 +75,7 @@ class PendulumDetector:
         if red_center and green_center and blue_center:
             # All colors detected - successful detection
             disk_angle = self._calculate_angle(red_center, green_center)
-            rod_angle = self._calculate_angle(green_center, blue_center)
+            rod_angle = self._calculate_angle(green_center, blue_center) - disk_angle
             detection_success = True
             failure_reason = "Success"
         else:
@@ -141,7 +141,12 @@ class PendulumDetector:
         dx = point2[0] - point1[0]
         dy = point2[1] - point1[1]
         angle = np.arctan2(dy, dx) * 180 / np.pi
-        return angle % 360
+        angle = -angle - 90
+        if angle < 0:
+            angle += 360
+        return angle
+        # angle -= 90  # Adjust to match pendulum orientation
+        # return angle % 360
 
 
 class VideoProcessor:
@@ -470,10 +475,16 @@ def save_results(complete_df, processed_df, stats, output_dir, video_path):
     
     # Save complete frame list
     complete_csv_path = os.path.join(output_dir, f"all_frames_{video_name}_{timestamp}.csv")
+    # Transform the angles into radians for consistency
+    complete_df['disk_angle'] = np.deg2rad(complete_df['disk_angle'])
+    complete_df['rod_angle'] = np.deg2rad(complete_df['rod_angle'])
     complete_df.to_csv(complete_csv_path, index=False)
     
     # Save processed frames only
     processed_csv_path = os.path.join(output_dir, f"processed_frames_{video_name}_{timestamp}.csv")
+    # Transform the angles into radians for consistency
+    processed_df['disk_angle'] = np.deg2rad(processed_df['disk_angle'])
+    processed_df['rod_angle'] = np.deg2rad(processed_df['rod_angle'])
     processed_df.to_csv(processed_csv_path, index=False)
     
     # Save statistics
@@ -495,7 +506,7 @@ def save_results(complete_df, processed_df, stats, output_dir, video_path):
 
 def main():
     """Main function with hardcoded paths."""
-    video_path = "stephan/Video/with_markers_and_text.mp4"
+    video_path = "stephan/Input/100FPS.mp4"
     output_path = "stephan/detection_results"
     show_progress = True
    
