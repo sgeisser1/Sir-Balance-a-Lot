@@ -1,7 +1,7 @@
 # Default parameters for the disk and rod system
 simulation:
   dt: 0.01
-  duration: 2.0
+  duration: 15.0
 
 environment:
   gravity: 9.81
@@ -10,9 +10,10 @@ disk:
   mass: 1.0  # kg
   radius: 0.5 # m
   position_joint: 0.45 # m (radial distance from center to joint where rod is attached)
-  inertia: 5.0 # kg*m^2 (rotational moment of inertia w.r.t. center of disk = actuated axis)
+  # inertia: 5.0 # kg*m^2 (rotational moment of inertia w.r.t. center of disk = actuated axis)
 
 rod:
   mass: 0.5 # kg
   length: 1.0 # m
-  inertia: 0.1 # kg*m^2 (rotational moment of inertia w.r.t hinge)
+  position_joint: 0.1
+  # inertia: 0.1 # kg*m^2 (rotational moment of inertia w.r.t hinge)

@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import time
 
 import matplotlib.animation as animation
@@ -35,17 +36,7 @@ class Visualizer:
         # ... plotting code for history['states'] vs history['time'] ...
         pass
 
-    def create_animation(self, filename="simulation.mp4"):
-        """
-        Generates an animation of the system moving.
-        (e.g., using Matplotlib's Animation API)
-        """
-        # ... animation setup ...
-        # In the animation's update function, you'd call
-        # self._get_cartesian_coords() for each time step in the history.
-        pass
-
-    def animation(self, history: dict):
+    def create_animation(self, history: dict, fps:int = 30, filename: str = "simulation") -> None:
         fig, ax = plt.subplots()
         self.system.init_animation_objects(ax)
 
@@ -53,20 +44,28 @@ class Visualizer:
         ax.set_aspect('equal', adjustable='box')
         ax.set_xlim(-1.5, 1.5)
         ax.set_ylim(-1.5, 1.5)
-
+        
         # Create data-package to pass to FuncAnimation: (time, [alpha, alpha_dot, beta, beta_dot])
         time_data = history['time']
         dt = time_data[1] - time_data[0]    # Get time step
         state_data = history['states']
+
+        if 1/dt > fps:
+            time_data = time_data[::int(1/(fps*dt))]
+            state_data = state_data[::int(1/(fps*dt))]
+
         data = [(t, state) for t, state in zip(time_data, state_data)]
 
-        # Bin data down to 30 FPS
-        if 1/dt > 30.0:
-            data = data[::int(1/(30*dt))]
+        # Save data to csv
+        # PD DataFrame with columns ['time', 'alpha', 'alpha_dot', 'beta', 'beta_dot']
+        time_data = np.array(time_data).reshape(-1, 1)
+        state_data = np.array(state_data)
+        df = pd.DataFrame(np.hstack([time_data, state_data]), columns=['time', 'alpha', 'alpha_dot', 'beta', 'beta_dot'])
+        df.to_csv(filename + ".csv", index=False)
 
         tic = time.time()
         ani = animation.FuncAnimation(fig, self.system.update_animation, frames=data)
-        ani.save("simulation.mp4", writer='ffmpeg', fps=30)
+        ani.save(filename + ".mp4", writer='ffmpeg', fps=fps)
         toc = time.time()
 
         print(f"Time spent to make animation: {toc - tic:.2f} seconds")

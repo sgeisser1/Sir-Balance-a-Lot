@@ -129,6 +129,7 @@ pip-selfcheck.json
 *.vob
 *.wmv
 *.webm
+!max/data/*.mp4
 
 ### Windows ###
 # Windows thumbnail cache files
