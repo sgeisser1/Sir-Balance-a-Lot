@@ -119,17 +119,27 @@ class DiskRod(BaseSystem):
         self.disk = Circle(xy=(0, 0), radius=self.R, edgecolor='black', 
                            facecolor='lightgray', animated=True)
         
-        self.hinge = Circle(xy=(0,0), radius=self.rod_diameter*0.5, 
-                            facecolor='orange', edgecolor='black', animated=True)
 
         # Rod
         self.rod = Rectangle(xy=(0,0), width=self.rod_diameter, height=self.L, 
-                             angle=0, edgecolor='black', facecolor='lightblue', animated=True)
+                             angle=0, edgecolor='black', facecolor='linen', animated=True)
+        
+
+        # Markers
+        self.center = Circle(xy=(0, 0), radius=self.R*0.1, facecolor='red', animated=True)
+        self.hinge = Circle(xy=(0,0), radius=self.rod_diameter*0.5,
+                            facecolor='green', animated=True)
+        self.endeffector = Circle(xy=(0, 0), radius=self.rod_diameter*0.5,
+                                  facecolor='blue', animated=True)
+        
 
         # Add the patches to the axes
         ax.add_patch(self.disk)
         ax.add_patch(self.rod)
+        # Markers
+        ax.add_patch(self.center)
         ax.add_patch(self.hinge)
+        ax.add_patch(self.endeffector)
         
         return
     
@@ -140,12 +150,10 @@ class DiskRod(BaseSystem):
     
     def update_animation(self, frame_data: tuple[float, np.array]) -> None:
         timestamp, state = frame_data
-        self.disk.set(center=(0,0), angle=np.rad2deg(state[0]))  # Update disk position (= constant)
 
         # --- Rod ---
         # 1. Use angles to get hinge position
         hinge = self._get_rod_hinge_position(state) # Returns np.array([x, y]) coordinates
-        self.hinge.set(center=hinge)
         # 2. C: Rotation matrix from rod to world frame
         C = np.array([[np.cos(state[0] + state[2]), -np.sin(state[0] + state[2])],
                       [np.sin(state[0] + state[2]), np.cos(state[0] + state[2])]])
@@ -153,4 +161,14 @@ class DiskRod(BaseSystem):
         rod_anchor = hinge + np.matmul(C, np.array([-self.rod_diameter/2, -self.hinge_position]))
         # print(f"Rod angle: {np.rad2deg(state[0] + state[2])} degrees")
         self.rod.set(xy=rod_anchor, angle=np.rad2deg(state[0] + state[2]))
+
+
+        # --- Markers ---
+        # Center marker
+        self.disk.set(center=(0,0), angle=np.rad2deg(state[0]))  # Update disk position (= constant)
+        # Hinge marker
+        self.hinge.set(center=hinge)
+        # End effector marker
+        end_effector = hinge + np.matmul(C, np.array([0, self.L*(1- self.hinge_relative)-self.rod_diameter/2]))
+        self.endeffector.set(center=end_effector)
 

@@ -1,7 +1,7 @@
 # Default parameters for the disk and rod system
 simulation:
   dt: 0.01
-  duration: 20.0
+  duration: 2.0
 
 environment:
   gravity: 9.81
