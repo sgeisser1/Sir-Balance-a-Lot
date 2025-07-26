@@ -8,7 +8,7 @@ environment:
 
 initial_state:  # All states are in radians
   alpha_radian: -0.7  # Initial angle of the disk
-  alpha_dot: 2.0  # Initial angular velocity of the disk
+  alpha_dot: 4.5  # Initial angular velocity of the disk
   beta_radian: -0.2  # Initial angle of the rod
   beta_dot: -1.5  # Initial angular velocity of the rod
 

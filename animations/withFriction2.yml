@@ -6,10 +6,10 @@ disk:
 environment:
   gravity: 9.81
 initial_state:
-  alpha_dot: 0.0
-  alpha_radian: 0.0
-  beta_dot: 0.0
-  beta_radian: 0.0
+  alpha_dot: 4.5
+  alpha_radian: -0.7
+  beta_dot: -1.5
+  beta_radian: -0.2
 rod:
   friction_beta: 0.002
   length: 1.0
@@ -17,4 +17,4 @@ rod:
   position_joint: 0.1
 simulation:
   dt: 0.01
-  duration: 6.0
+  duration: 60.0
