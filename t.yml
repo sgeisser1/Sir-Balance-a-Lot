@@ -1,0 +1,20 @@
+disk:
+  friction_alpha: 0.08
+  mass: 1.0
+  position_joint: 0.45
+  radius: 0.5
+environment:
+  gravity: 9.81
+initial_state:
+  alpha_dot: 0.0
+  alpha_radian: 0.0
+  beta_dot: 0.0
+  beta_radian: 0.0
+rod:
+  friction_beta: 0.002
+  length: 1.0
+  mass: 0.5
+  position_joint: 0.1
+simulation:
+  dt: 0.01
+  duration: 6.0
