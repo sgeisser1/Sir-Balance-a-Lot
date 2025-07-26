@@ -2,6 +2,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import time
+import os
+import yaml
 
 import matplotlib.animation as animation
 
@@ -36,7 +38,7 @@ class Visualizer:
         # ... plotting code for history['states'] vs history['time'] ...
         pass
 
-    def create_animation(self, history: dict, fps:int = 30, filename: str = "simulation", config: dict = None) -> None:
+    def create_animation(self, history: dict, fps:int = 30, filename: str = "simulation", base_path: str = "animations", config: dict = None) -> None:
         fig, ax = plt.subplots()
         self.system.init_animation_objects(ax)
 
@@ -56,6 +58,12 @@ class Visualizer:
 
         data = [(t, state) for t, state in zip(time_data, state_data)]
 
+        # Create directory if it doesn't exist
+        if not os.path.exists(base_path):
+            os.makedirs(base_path)
+
+        filename = os.path.join(base_path, filename)
+
         # Save data to csv
         # PD DataFrame with columns ['time', 'alpha', 'alpha_dot', 'beta', 'beta_dot']
         time_data = np.array(time_data).reshape(-1, 1)
@@ -72,6 +80,5 @@ class Visualizer:
 
         if config is not None:
             # Save the config as a YAML file
-            import yaml
             with open(filename + ".yml", 'w') as yaml_file:
                 yaml.dump(config, yaml_file)

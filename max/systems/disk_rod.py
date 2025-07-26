@@ -112,6 +112,14 @@ class DiskRod(BaseSystem):
             list: Names of the state variables [alpha, alpha_dot, beta, beta_dot].
         """
         return ['alpha', 'alpha_dot', 'beta', 'beta_dot']
+    
+    def wrap_state(self, state):
+        """
+        Wraps the angular states to the range [0, 2*pi).
+        """
+        state[0] = state[0] % (2 * np.pi)
+        state[2] = state[2] % (2 * np.pi)
+        return state
 
     def compute_derivatives(self, state: np.array, action: np.array) -> np.array:
         """
@@ -141,10 +149,6 @@ class DiskRod(BaseSystem):
         except np.linalg.LinAlgError as e:
             print(f"Mass matrix is singular or not invertible. Check system parameters. {e}")
             alpha_ddot, beta_ddot = 0.0, 0.0  # Fallback in case of singularity
-        
-        # We constrain the angles to be within [0, 2*pi) for both alpha and beta
-        alpha = alpha % (2 * np.pi)
-        beta = beta % (2 * np.pi)
         
         return np.array([alpha_dot, alpha_ddot, beta_dot, beta_ddot])
     
