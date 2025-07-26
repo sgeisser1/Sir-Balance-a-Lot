@@ -1,6 +1,12 @@
 # Created by https://www.toptal.com/developers/gitignore/api/linux,macos,windows,venv,video,jupyternotebooks
 # Edit at https://www.toptal.com/developers/gitignore?templates=linux,macos,windows,venv,video,jupyternotebooks
 
+### Custom ###
+ppo_inverted_pendulum
+ppo_inverted_pendulum_tensorboard
+venv
+**_pycache_**
+
 ### JupyterNotebooks ###
 # gitignore template for Jupyter Notebooks
 # website: http://jupyter.org/
