@@ -23,6 +23,9 @@ import torch.nn.functional as F
 from torch.distributions import Normal
 from typing import List, Dict, Tuple, Any
 from collections import deque
+import time
+from torch.utils.tensorboard import SummaryWriter
+from tqdm import tqdm
 
 # The user must ensure these modules are available in their environment.
 from physics.physics_engine import PhysicsEngine
@@ -137,17 +140,19 @@ class RLPipeline:
         while minimizing angular velocity and control effort.
         """
         alpha, alpha_dot, beta, beta_dot = state
+
+        reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/2) 
         
-        # Reward for being upright: cos(angle) is 1 when angle is 0.
-        upright_reward = np.cos(alpha) + np.cos(beta) # Max value is 2
+        # # Reward for being upright: cos(angle) is 1 when angle is 0.
+        # upright_reward = np.cos(alpha) + np.cos(beta) # Max value is 2
         
-        # Penalty for high angular velocity, encourages stillness.
-        velocity_penalty = 0.01 * (alpha_dot**2 + beta_dot**2)
+        # # Penalty for high angular velocity, encourages stillness.
+        # velocity_penalty = 0.01 * (alpha_dot**2 + beta_dot**2)
         
-        # Penalty for high control effort (torque).
-        action_penalty = 0.001 * (action**2)
+        # # Penalty for high control effort (torque).
+        # action_penalty = 0.001 * (action**2)
         
-        reward = upright_reward - velocity_penalty - action_penalty
+        # reward = upright_reward - velocity_penalty - action_penalty
         return float(reward)
 
     def _check_done(self, state: np.ndarray) -> bool:
@@ -259,10 +264,11 @@ class PPOTrainer:
         pipeline (RLPipeline): The environment pipeline instance.
         rl_config (Dict[str, Any]): Dictionary of RL and PPO hyperparameters.
     """
-    def __init__(self, pipeline: RLPipeline, rl_config: Dict[str, Any], device: torch.device):
+    def __init__(self, pipeline: RLPipeline, rl_config: Dict[str, Any], device: torch.device, writer: SummaryWriter):
         self.pipeline = pipeline
         self.rl_config = rl_config
         self.device = device
+        self.writer = writer
         
         obs_dim = self.pipeline.observation_dim
         action_low, action_high = self.pipeline.action_space
@@ -292,40 +298,57 @@ class PPOTrainer:
             rollout_steps (int): The number of steps to collect in each rollout before updating.
         """
         num_updates = total_timesteps // rollout_steps
+        global_step = 0
         
-        for update_idx in range(num_updates):
-            print(f"--- Update {update_idx + 1} / {num_updates} ---")
-            
+        for update_idx in tqdm(range(num_updates), desc="PPO Updates"):
             # Collect a batch of experience
-            rollout_data = self._collect_rollouts(rollout_steps)
+            rollout_data, rollout_infos = self._collect_rollouts(rollout_steps, global_step)
             
+            # Log episodic information from the rollout
+            if rollout_infos["ep_rewards"]:
+                avg_reward = np.mean(rollout_infos["ep_rewards"])
+                avg_length = np.mean(rollout_infos["ep_lengths"])
+                self.writer.add_scalar("charts/avg_episodic_reward", avg_reward, global_step)
+                self.writer.add_scalar("charts/avg_episodic_length", avg_length, global_step)
+                tqdm.write(f"Update {update_idx + 1}: Timesteps={global_step}, Avg Reward={avg_reward:.2f}")
+
             # Calculate advantages and value targets
             advantages, returns = self._calculate_gae_and_returns(rollout_data)
             
-            # Update networks using the collected data
-            self._update_networks(rollout_data, advantages, returns)
+            # Update networks and get loss info
+            update_infos = self._update_networks(rollout_data, advantages, returns)
+
+            # Log losses and other update-specific metrics
+            self.writer.add_scalar("losses/policy_loss", np.mean(update_infos["policy_loss"]), global_step)
+            self.writer.add_scalar("losses/value_loss", np.mean(update_infos["value_loss"]), global_step)
+            self.writer.add_scalar("losses/entropy", np.mean(update_infos["entropy"]), global_step)
+            self.writer.add_scalar("charts/explained_variance", np.mean(update_infos["explained_variance"]), global_step)
+
+            global_step += rollout_steps
 
         self.save_models(save_path)
+        self.writer.close() ## ADDED: Close the writer at the end
         print(f"\nTraining finished! Models saved to {save_path}")
-            
-        print("\nTraining finished!")
 
-    def _collect_rollouts(self, num_rollout_steps: int) -> Dict[str, torch.Tensor]:
+    def _collect_rollouts(self, num_rollout_steps: int, current_global_step: int) -> Tuple[Dict, Dict]:
         """
         Collects a batch of experience by interacting with the environment.
         """
         # Data storage for the rollout
         observations, actions, log_probs, rewards, dones, values = [], [], [], [], [], []
         
-        # Episode reward tracking for logging
-        ep_rewards = deque(maxlen=10)
+        # Logging specific info
+        completed_ep_rewards = []
+        completed_ep_lengths = []
         current_ep_reward = 0.0
+        current_ep_length = 0
 
         state = self.pipeline.reset()
         obs = self.pipeline.state_to_observation(state)
 
         for _ in range(num_rollout_steps):
             observations.append(obs)
+            current_ep_length += 1
             
             obs_tensor = torch.tensor(obs, dtype=torch.float32).unsqueeze(0).to(self.device)
             
@@ -348,15 +371,14 @@ class PPOTrainer:
             current_ep_reward += reward
 
             if done:
-                ep_rewards.append(current_ep_reward)
+                completed_ep_rewards.append(current_ep_reward)
+                completed_ep_lengths.append(current_ep_length)
                 current_ep_reward = 0.0
+                current_ep_length = 0
                 state = self.pipeline.reset()
                 obs = self.pipeline.state_to_observation(state)
         
-        avg_ep_reward = np.mean(ep_rewards) if ep_rewards else 0.0
-        print(f"  Rollout complete. Avg reward (last {len(ep_rewards)} episodes): {avg_ep_reward:.2f}")
-
-        return {
+        rollout_data = {
             'observations': torch.tensor(observations, dtype=torch.float32),
             'actions': torch.tensor(actions, dtype=torch.float32),
             'log_probs': torch.tensor(log_probs, dtype=torch.float32),
@@ -365,30 +387,27 @@ class PPOTrainer:
             'values': torch.tensor(values, dtype=torch.float32)
         }
         
+        info = {"ep_rewards": completed_ep_rewards, "ep_lengths": completed_ep_lengths}
+        return rollout_data, info
+        
     def _calculate_gae_and_returns(self, rollout_data: Dict) -> Tuple[torch.Tensor, torch.Tensor]:
         """
         Calculates advantages and value targets using Generalized Advantage Estimation (GAE).
         """
-        rewards = rollout_data['rewards']
-        values = rollout_data['values']
-        dones = rollout_data['dones']
+        rewards, values, dones = rollout_data['rewards'], rollout_data['values'], rollout_data['dones']
         num_rollout_steps = len(rewards)
-        
         advantages = torch.zeros(num_rollout_steps)
         last_advantage = 0.0
         
-        # Estimate the value of the final state to bootstrap from
         with torch.no_grad():
             last_state = self.pipeline.environment.state
             last_obs = self.pipeline.state_to_observation(last_state)
             last_obs_tensor = torch.tensor(last_obs, dtype=torch.float32).unsqueeze(0).to(self.device)
             last_value = self.critic(last_obs_tensor).cpu().squeeze().item()
 
-        # Calculate advantages in reverse
         for t in reversed(range(num_rollout_steps)):
             is_terminal = dones[t]
             next_value = values[t + 1] if t < num_rollout_steps - 1 else last_value
-            
             delta = rewards[t] + self.gamma * next_value * (1.0 - is_terminal) - values[t]
             last_advantage = delta + self.gamma * self.lambda_gae * (1.0 - is_terminal) * last_advantage
             advantages[t] = last_advantage
@@ -398,7 +417,7 @@ class PPOTrainer:
         
         return advantages, returns
 
-    def _update_networks(self, rollout_data: Dict, advantages: torch.Tensor, returns: torch.Tensor):
+    def _update_networks(self, rollout_data: Dict, advantages: torch.Tensor, returns: torch.Tensor) -> Dict:
         """
         Updates the Actor and Critic networks using the PPO loss functions.
         """
@@ -406,20 +425,22 @@ class PPOTrainer:
                                        rollout_data['actions'].unsqueeze(1), 
                                        rollout_data['log_probs'])
         
+        # To store losses from each epoch
+        policy_losses, value_losses, entropies = [], [], []
+
         for _ in range(self.n_epochs):
             indices = torch.randperm(len(obs))
             for start in range(0, len(obs), self.minibatch_size):
                 end = start + self.minibatch_size
                 batch_indices = indices[start:end]
-
-                batch_obs = obs[batch_indices].to(self.device)
-                batch_actions = actions[batch_indices].to(self.device)
-                batch_old_log_probs = old_log_probs[batch_indices].to(self.device)
-                batch_advantages = advantages[batch_indices].to(self.device)
-                batch_returns = returns[batch_indices].to(self.device)
+                batch_obs, batch_actions, batch_old_log_probs, batch_advantages, batch_returns = (
+                    obs[batch_indices].to(self.device), actions[batch_indices].to(self.device),
+                    old_log_probs[batch_indices].to(self.device), advantages[batch_indices].to(self.device),
+                    returns[batch_indices].to(self.device)
+                )
                 
-                # --- Policy (Actor) Loss Calculation ---
                 dist = self.actor(batch_obs)
+                entropy = dist.entropy().mean()
                 new_log_probs = dist.log_prob(batch_actions).squeeze()
                 ratio = torch.exp(new_log_probs - batch_old_log_probs)
                 
@@ -427,20 +448,32 @@ class PPOTrainer:
                 surr2 = torch.clamp(ratio, 1 - self.clip_epsilon, 1 + self.clip_epsilon) * batch_advantages
                 policy_loss = -torch.min(surr1, surr2).mean()
 
-                entropy_loss = -self.entropy_coef * dist.entropy().mean()
-                actor_loss = policy_loss + entropy_loss
-
+                actor_loss = policy_loss - self.entropy_coef * entropy
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
                 self.actor_optimizer.step()
                 
-                # --- Value (Critic) Loss Calculation ---
                 new_values = self.critic(batch_obs).squeeze()
                 value_loss = F.mse_loss(new_values, batch_returns)
-
                 self.critic_optimizer.zero_grad()
                 value_loss.backward()
                 self.critic_optimizer.step()
+
+                policy_losses.append(policy_loss.item())
+                value_losses.append(value_loss.item())
+                entropies.append(entropy.item())
+
+        # Calculate explained variance
+        y_pred, y_true = rollout_data['values'].numpy(), returns.numpy()
+        var_y = np.var(y_true)
+        explained_var = np.nan if var_y == 0 else 1 - np.var(y_true - y_pred) / var_y
+
+        return {
+            "policy_loss": policy_losses,
+            "value_loss": value_losses,
+            "entropy": entropies,
+            "explained_variance": explained_var
+        }
 
     def save_models(self, path: str):
         """Saves the state dictionaries of the actor and critic networks."""
@@ -475,14 +508,28 @@ if __name__ == '__main__':
     # --- Training Parameters ---
     TOTAL_TIMESTEPS = 100000
     ROLLOUT_STEPS = 2048
-    SAVE_PATH = "trained_models/ppo_disk_rod"
+    RUN_NAME = f"PPO_{int(time.time())}"
+    LOG_PATH = f"runs/{RUN_NAME}"
+    SAVE_PATH = f"trained_models/{RUN_NAME}"
 
     # --- Setup and Run Training ---
     DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {DEVICE}")
+    print(f"TensorBoard log directory: {LOG_PATH}")
+    print(f"Models will be saved to: {SAVE_PATH}")
+
+    ## ADDED: Initialize the SummaryWriter
+    writer = SummaryWriter(LOG_PATH)
+    # You can add hyperparameters to the TensorBoard UI
+    writer.add_text(
+        "hyperparameters",
+        "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in rl_config['rl_config'].items()])),
+    )
+
+
     print("Initializing RL Pipeline and PPO Trainer...")
     pipeline = RLPipeline(sim_config=sim_config, rl_config=rl_config)
-    trainer = PPOTrainer(pipeline=pipeline, rl_config=rl_config, device=DEVICE)
+    trainer = PPOTrainer(pipeline=pipeline, rl_config=rl_config, device=DEVICE, writer=writer)
     
     print("Starting training...")
     trainer.train(total_timesteps=TOTAL_TIMESTEPS, rollout_steps=ROLLOUT_STEPS, save_path=SAVE_PATH)
