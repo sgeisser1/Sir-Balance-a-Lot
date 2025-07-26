@@ -29,3 +29,17 @@ class BaseSystem(ABC):
             frame_data: Data for the current frame of the animation.
         """
         pass
+
+    @abstractmethod
+    def wrap_state(self, state: np.array) -> np.array:
+        """
+        Wraps the state if needed. Default implementation does nothing.
+        Override in derived classes for systems with periodic states (e.g., angles).
+        
+        Args:
+            state (np.array): Current state vector.
+        
+        Returns:
+            np.array: Wrapped state vector.
+        """
+        return state  # Default: no wrapping

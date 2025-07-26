@@ -183,3 +183,14 @@ Pseudocode for the simulation would be:
    4. Solve for $\mathbf{\ddot q}$:
    $$\mathbf{\ddot q} = \mathbf{M}^{-1}(\mathbf{q}) \mathbf{f}(\mathbf{q}, \mathbf{\dot q}, \mathbf{Q})$$
    5. Use integration method to update new states (use Euler, RK4, etc.) to get $\mathbf{q}$ and $\mathbf{\dot q}$ for the next iteration.
+
+
+### Friction
+We simplify friction to a linear model, where the friction torque is proportional to the angular velocity.
+
+$$\begin{equation}
+\tau_f = -b \cdot \omega
+\end{equation}$$
+
+Above we have the general formula, with $b$ the viscous damping coefficient $[\text{Nms/rad}]$ and $\omega$ the angular velocity $[\text{rad/s}]$, resulting in a torque $\tau_f$ in $[\text{Nm}]$.
+
