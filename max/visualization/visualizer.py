@@ -36,7 +36,7 @@ class Visualizer:
         # ... plotting code for history['states'] vs history['time'] ...
         pass
 
-    def create_animation(self, history: dict, fps:int = 30, filename: str = "simulation") -> None:
+    def create_animation(self, history: dict, fps:int = 30, filename: str = "simulation", config: dict = None) -> None:
         fig, ax = plt.subplots()
         self.system.init_animation_objects(ax)
 
@@ -69,3 +69,9 @@ class Visualizer:
         toc = time.time()
 
         print(f"Time spent to make animation: {toc - tic:.2f} seconds")
+
+        if config is not None:
+            # Save the config as a YAML file
+            import yaml
+            with open(filename + ".yml", 'w') as yaml_file:
+                yaml.dump(config, yaml_file)
