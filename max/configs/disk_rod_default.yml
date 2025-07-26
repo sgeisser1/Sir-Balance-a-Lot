@@ -1,10 +1,16 @@
 # Default parameters for the disk and rod system
 simulation:
   dt: 0.01
-  duration: 1.0
+  duration: 60.0
 
 environment:
   gravity: 9.81
+
+initial_state:  # All states are in radians
+  alpha_radian: -0.7  # Initial angle of the disk
+  alpha_dot: 2.0  # Initial angular velocity of the disk
+  beta_radian: -0.2  # Initial angle of the rod
+  beta_dot: -1.5  # Initial angular velocity of the rod
 
 disk:
   mass: 1.0  # kg
