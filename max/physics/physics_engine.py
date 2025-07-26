@@ -18,7 +18,7 @@ class PhysicsEngine:
     def set_initial_state(self, initial_state):
         """
         Sets the initial conditions of the system.
-        Example: initial_state = [theta, phi, theta_dot, phi_dot]
+        Example: initial_state = [alpha, alpha_dot, beta, beta_dot]
         """
         self.state = initial_state
         self.time_elapsed = 0.0

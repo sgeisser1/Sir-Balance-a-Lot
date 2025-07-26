@@ -10,6 +10,10 @@ def euler_step(system: BaseSystem, state: np.array, action: np.array, dt: float)
     
     # Update the state
     new_state = state + derivatives * dt
+    
+    # For angular systems, we might want to wrap the angles
+    new_state = system.wrap_state(new_state)
+
     return new_state
 
 def rk4_step(system: BaseSystem, state: np.array, action: np.array, dt: float) -> np.array:
@@ -30,6 +34,10 @@ def rk4_step(system: BaseSystem, state: np.array, action: np.array, dt: float) -
     
     # Combine them to get the new state
     new_state = state + (dt / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+
+    # Wrap the state if necessary
+    new_state = system.wrap_state(new_state)
+    
     return new_state
 
 # You could add more here in the future...

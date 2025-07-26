@@ -31,6 +31,11 @@ class DiskRod(BaseSystem):
         # self.I_r = self.config['rod']['inertia']
         self.I_r = self._calculate_rod_inertia()
 
+        # Friction parameters
+        self.friction_alpha = self.config['disk']['friction_alpha']
+        self.friction_beta = self.config['rod']['friction_beta']
+
+        # For visualization only (no simulation effect)
         self.rod_diameter = self.hinge_relative * self.L # Some arbitrary definition for visualization
 
     def _calculate_rod_inertia(self) -> float:
@@ -71,6 +76,24 @@ class DiskRod(BaseSystem):
         G1 = self.m_r * self.g * (-self.r * np.sin(alpha) - self.L/2 * np.sin(alpha + beta))
         G2 = -self.m_r * self.g * self.L/2 * np.sin(alpha + beta)
         return np.array([G1, G2])
+
+    def _viscous_damping_torque(self, state: np.array) -> np.array:
+        """
+        Returns viscous damping torque for disk and rod.
+        Follows the formula: T = -b * omega, where b is the friction coefficient (Nms/rad),
+        omega the angular velocity (rad/s).
+        We already include the '-' sign in the calculation, e.g. the torque already acts
+        against the convention for angular velocity (alpha and beta respectively).
+
+        Args:
+            state (np.array): Current state of the system [alpha, alpha_dot, beta, beta_dot].
+        Returns:
+            np.array: Viscous damping torque [T_alpha, T_beta].
+        """
+        alpha, alpha_dot, beta, beta_dot = state
+        T_alpha = -self.friction_alpha * alpha_dot
+        T_beta = -self.friction_beta * beta_dot
+        return np.array([T_alpha, T_beta])
     
     def get_state_dim(self) -> int:
         """
@@ -89,6 +112,14 @@ class DiskRod(BaseSystem):
             list: Names of the state variables [alpha, alpha_dot, beta, beta_dot].
         """
         return ['alpha', 'alpha_dot', 'beta', 'beta_dot']
+    
+    def wrap_state(self, state):
+        """
+        Wraps the angular states to the range [0, 2*pi).
+        """
+        state[0] = state[0] % (2 * np.pi)
+        state[2] = state[2] % (2 * np.pi)
+        return state
 
     def compute_derivatives(self, state: np.array, action: np.array) -> np.array:
         """
@@ -104,6 +135,9 @@ class DiskRod(BaseSystem):
         # Unpack the state vector
         alpha, alpha_dot, beta, beta_dot = state
 
+        # Get viscous damping torques
+        T = self._viscous_damping_torque(state)
+
         # Get matricies
         M = self._M(state)
         C = self._C(state)
@@ -111,7 +145,7 @@ class DiskRod(BaseSystem):
 
         # Compute the accelerations
         try:
-            alpha_ddot, beta_ddot = np.linalg.solve(M, action - C - G)
+            alpha_ddot, beta_ddot = np.linalg.solve(M, action + T - C - G)
         except np.linalg.LinAlgError as e:
             print(f"Mass matrix is singular or not invertible. Check system parameters. {e}")
             alpha_ddot, beta_ddot = 0.0, 0.0  # Fallback in case of singularity
