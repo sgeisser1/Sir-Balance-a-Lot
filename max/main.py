@@ -43,4 +43,4 @@ print(f"Total steps: {len(history['states'])}")
 
 # Visualize the results
 visualizer = Visualizer(history, config, system)
-visualizer.create_animation(history, fps=100, filename="withFriction2", config=config)
+visualizer.create_animation(history, fps=100, filename="test", config=config)
