@@ -144,15 +144,18 @@ class RLPipeline:
         alpha, alpha_dot, beta, beta_dot = state
 
         reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/4 - abs(alpha_dot)/10)
+
+        # reward = (np.cos((alpha + beta) % (2 * np.pi)) - abs(beta_dot)/4 - abs(alpha_dot)/10)
         
         # # Reward for being upright: cos(angle) is 1 when angle is 0.
-        # upright_reward = np.cos(alpha) + np.cos(beta) # Max value is 2
+        # total_angle = alpha + beta
+        # upright_reward = 1.0 * np.cos(total_angle)
         
-        # # Penalty for high angular velocity, encourages stillness.
-        # velocity_penalty = 0.01 * (alpha_dot**2 + beta_dot**2)
+        # # # Penalty for high angular velocity, encourages stillness.
+        # velocity_penalty = 0.4 * (alpha_dot**2 + beta_dot**2)
         
-        # # Penalty for high control effort (torque).
-        # action_penalty = 0.001 * (action**2)
+        # # # Penalty for high control effort (torque).
+        # action_penalty = 0.01 * (action**2)
         
         # reward = upright_reward - velocity_penalty - action_penalty
         return float(reward)
