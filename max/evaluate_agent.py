@@ -109,7 +109,7 @@ def plot_diagnostics(data: Dict, model_path: str):
 if __name__ == '__main__':
     # --- Configuration ---
     # !!! IMPORTANT: UPDATE THIS PATH TO YOUR MODEL !!!
-    MODEL_PATH = "trained_models/PPO_1753652340" 
+    MODEL_PATH = "trained_models/PPO_1753653406" 
     SIM_DURATION = 20.0  # seconds
     INITIAL_STATE = [0.2, 0.0, 0.0, 0.0] 
 

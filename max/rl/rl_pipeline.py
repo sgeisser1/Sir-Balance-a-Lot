@@ -188,6 +188,8 @@ class Actor(nn.Module):
     def __init__(self, obs_dim: int, action_dim: int, action_low_bound: float, action_high_bound: float):
         super().__init__()
         # Pre-calculate scaling and bias for action output
+        self.action_low = action_low_bound
+        self.action_high = action_high_bound
         self.action_scale = (action_high_bound - action_low_bound) / 2.0
         self.action_bias = (action_high_bound + action_low_bound) / 2.0
 
