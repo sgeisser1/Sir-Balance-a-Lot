@@ -57,6 +57,8 @@ def create_actor_policy(
         # 4. Return the action as a array, as expected by the engine's step function
         action_array = np.zeros(2, dtype=np.float32) # Two degrees of freedom: alpha and beta
         action_array[0] = action.cpu().squeeze().item()  # Apply the action to the alpha degree of freedom
+
+        print(f"Time: {t:.2f}s, Action: {action_array[0]:.4f}, State: {current_state}")  # Debug output
         return action_array
 
     return policy_function
@@ -82,7 +84,7 @@ def plot_history(history: dict, title: str):
 
 if __name__ == '__main__':
     # --- Configuration ---
-    MODEL_PATH = "trained_models/PPO_1753650601"
+    MODEL_PATH = "trained_models/PPO_1753652340"
     SIM_DURATION = 30.0  # seconds
     
     # Start the system with a noticeable but recoverable imbalance

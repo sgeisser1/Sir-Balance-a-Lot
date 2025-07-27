@@ -1,20 +1,20 @@
 # Reset Environment limits
 reset_environment_limits:
-  alpha_max: 0.5
-  alpha_min: -0.5
-  beta_max: 0.5
-  beta_min: -0.5
-  alpha_dot_max: 0.5
-  alpha_dot_min: -0.5
-  beta_dot_max: 0.5
-  beta_dot_min: -0.5
+  alpha_max: 0.3
+  alpha_min: 0.3
+  beta_max: 0.0
+  beta_min: 0.0
+  alpha_dot_max: 0.1
+  alpha_dot_min: 0.1
+  beta_dot_max: 0.0
+  beta_dot_min: 0.0
 
 # Default parameters for the observation limits of the rl environment
 observation_limits:
-  alpha_dot_max: 2.0
-  alpha_dot_min: -2.0
-  beta_dot_max: 2.0
-  beta_dot_min: -2.0
+  alpha_dot_max: 20.0
+  alpha_dot_min: -20.0
+  beta_dot_max: 20.0
+  beta_dot_min: -20.0
 
 # Default motor saturation limits
 motor_saturation_limits:

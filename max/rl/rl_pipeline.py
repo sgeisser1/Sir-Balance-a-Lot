@@ -143,21 +143,21 @@ class RLPipeline:
         """
         alpha, alpha_dot, beta, beta_dot = state
 
-        reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/4 - abs(alpha_dot)/10)
+        # reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/4 - abs(alpha_dot)/10)
 
         # reward = (np.cos((alpha + beta) % (2 * np.pi)) - abs(beta_dot)/4 - abs(alpha_dot)/10)
         
-        # # Reward for being upright: cos(angle) is 1 when angle is 0.
-        # total_angle = alpha + beta
-        # upright_reward = 1.0 * np.cos(total_angle)
+        # Reward for being upright: cos(angle) is 1 when angle is 0.
+        total_angle = alpha + beta
+        upright_reward = 1.0 * np.cos(total_angle)
         
-        # # # Penalty for high angular velocity, encourages stillness.
-        # velocity_penalty = 0.4 * (alpha_dot**2 + beta_dot**2)
+        # Penalty for high angular velocity, encourages stillness.
+        velocity_penalty = 0.4 * (alpha_dot**2 + beta_dot**2)
         
-        # # # Penalty for high control effort (torque).
-        # action_penalty = 0.01 * (action**2)
+        # Penalty for high control effort (torque).
+        action_penalty = 0.1 * (action**2)
         
-        # reward = upright_reward - velocity_penalty - action_penalty
+        reward = upright_reward - velocity_penalty - action_penalty
         return float(reward)
 
     def _check_done(self, state: np.ndarray) -> bool:
@@ -214,8 +214,8 @@ class Actor(nn.Module):
         x = F.relu(self.fc2(x))
         
         # Get mean of the action, scaled to the correct action range.
-        mu = torch.tanh(self.mu_head(x))
-        mu = self.action_bias + mu * self.action_scale
+        mu = self.mu_head(x)
+        mu = torch.clamp(mu, self.action_low * 1.2, self.action_high * 1.2)
 
         # Get standard deviation, ensuring it's positive.
         log_std = self.log_std_head.clamp(-20, 2)  # Clamp for numerical stability
