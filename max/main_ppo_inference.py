@@ -54,8 +54,10 @@ def create_actor_policy(
             action_distribution = actor_model(obs_tensor)
             action = action_distribution.mean
             
-        # 4. Return the action as a list, as expected by the engine's step function
-        return [action.cpu().squeeze().item()]
+        # 4. Return the action as a array, as expected by the engine's step function
+        action_array = np.zeros(2, dtype=np.float32) # Two degrees of freedom: alpha and beta
+        action_array[0] = action.cpu().squeeze().item()  # Apply the action to the alpha degree of freedom
+        return action_array
 
     return policy_function
 
@@ -80,8 +82,8 @@ def plot_history(history: dict, title: str):
 
 if __name__ == '__main__':
     # --- Configuration ---
-    MODEL_PATH = "trained_models/ppo_disk_rod"
-    SIM_DURATION = 15.0  # seconds
+    MODEL_PATH = "trained_models/PPO_1753611883"
+    SIM_DURATION = 45.0  # seconds
     
     # Start the system with a noticeable but recoverable imbalance
     INITIAL_STATE = [0.3, 0.0, -0.1, 0.0] 
@@ -134,27 +136,30 @@ if __name__ == '__main__':
     )
     print("Agent simulation complete.")
 
-    # --- For comparison, run a simulation with no control ---
-    print(f"Running passive simulation for {SIM_DURATION} seconds...")
-    history_passive = pipeline.environment.run_simulation(
-        duration=SIM_DURATION,
-        initial_state=INITIAL_STATE,
-        action_policy=lambda t: [0.0] # Default passive policy
-    )
-    print("Passive simulation complete.")
+    # # --- For comparison, run a simulation with no control ---
+    # print(f"Running passive simulation for {SIM_DURATION} seconds...")
+    # history_passive = pipeline.environment.run_simulation(
+    #     duration=SIM_DURATION,
+    #     initial_state=INITIAL_STATE,
+    #     action_policy=lambda t: [0.0] # Default passive policy
+    # )
+    # print("Passive simulation complete.")
 
     # --- Step 6: Visualize the results ---
     # plot_history(history_agent, "Performance with Trained PPO Agent")
     # plot_history(history_passive, "Performance with No Control (Passive)")
 
+    
+    fps = 30
+    filename = f"{MODEL_PATH.split('/')[-1]}_simulation_{fps}fps"
     system = DiskRod(sim_config)
     visualizer = Visualizer(history_agent, sim_config, system)
-    visualizer.create_animation(history_agent, fps=100, filename="Test_PPO_v2")
-    print("Animation created and saved as 'Test_PPO_v2.mp4'.")
+    visualizer.create_animation(history_agent, fps=30, filename=filename)
+    print(f"Animation created and saved as '{filename}.mp4'.")
 
-    visualizer = Visualizer(history_passive, sim_config, system)
-    visualizer.create_animation(history_passive, fps=100, filename="Test_woPPO_v2")
-    print("Animation for passive simulation created and saved as 'Test_woPPO_v2.mp4'.")
+    # visualizer = Visualizer(history_passive, sim_config, system)
+    # visualizer.create_animation(history_passive, fps=100, filename="Test_woPPO_v2")
+    # print("Animation for passive simulation created and saved as 'Test_woPPO_v2.mp4'.")
 
 
 

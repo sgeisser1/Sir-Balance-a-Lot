@@ -93,7 +93,9 @@ class RLPipeline:
                 - info (Dict): An empty dictionary for auxiliary information.
         """
         # The custom physics engine expects a list of torques.
-        new_state = self.environment.step([action])
+        action_array = np.zeros(2, dtype=np.float32) # Two degrees of freedom: alpha and beta
+        action_array[0] = action  # Apply the action to the alpha degree of freedom
+        new_state = self.environment.step(action_array)
         reward = self._compute_reward(new_state, action)
         done = self._check_done(new_state)
         self.steps_idx += 1
@@ -141,7 +143,7 @@ class RLPipeline:
         """
         alpha, alpha_dot, beta, beta_dot = state
 
-        reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/2) 
+        reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/4 - abs(alpha_dot)/10)
         
         # # Reward for being upright: cos(angle) is 1 when angle is 0.
         # upright_reward = np.cos(alpha) + np.cos(beta) # Max value is 2

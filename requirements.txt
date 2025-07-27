@@ -1,4 +1,7 @@
-numpy
+numpy<2.0
 pandas
 matplotlib
 pyyaml
+torch
+tensorboard
+tqdm
