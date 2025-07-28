@@ -58,7 +58,7 @@ def create_actor_policy(
         action_array = np.zeros(2, dtype=np.float32) # Two degrees of freedom: alpha and beta
         action_array[0] = action.cpu().squeeze().item()  # Apply the action to the alpha degree of freedom
 
-        print(f"Time: {t:.2f}s, Action: {action_array[0]:.4f}, State: {current_state}")  # Debug output
+        # print(f"Time: {t:.2f}s, Action: {action_array[0]:.4f}, State: {current_state}")  # Debug output
         return action_array
 
     return policy_function
@@ -84,11 +84,11 @@ def plot_history(history: dict, title: str):
 
 if __name__ == '__main__':
     # --- Configuration ---
-    MODEL_PATH = "trained_models/PPO_1753653406"
+    MODEL_PATH = "trained_models/PPO_1753733289"
     SIM_DURATION = 30.0  # seconds
     
     # Start the system with a noticeable but recoverable imbalance
-    INITIAL_STATE = [0.3, 0.0, -0.1, 0.0] 
+    INITIAL_STATE = [0.3, 0.0, 0.1, 0.0] 
 
     # Use CPU for inference. It's generally sufficient and more portable.
     DEVICE = torch.device("cpu")

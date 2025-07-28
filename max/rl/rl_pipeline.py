@@ -1,8 +1,8 @@
 """
 PPO Trainer for a Custom Disk-Rod Physics System
 
-This script implements the Proximal Policy Optimization (PPO) algorithm to train an agent 
-to balance a simulated Disk-Rod system. It is designed to interface with a custom 
+This script implements the Proximal Policy Optimization (PPO) algorithm to train an agent
+to balance a simulated Disk-Rod system. It is designed to interface with a custom
 physics engine provided by the user.
 
 The main components are:
@@ -10,7 +10,7 @@ The main components are:
   conversion, reward calculation, and episode termination.
 - Actor: A neural network that defines the policy by outputting a distribution over actions.
 - Critic: A neural network that estimates the value of a given state.
-- PPOTrainer: The main class that orchestrates the PPO training loop, including 
+- PPOTrainer: The main class that orchestrates the PPO training loop, including
   experience collection, advantage calculation (GAE), and network updates.
 """
 
@@ -97,7 +97,8 @@ class RLPipeline:
         action_array[0] = action  # Apply the action to the alpha degree of freedom
         new_state = self.environment.step(action_array)
         reward = self._compute_reward(new_state, action)
-        done = self._check_done(new_state)
+        done, reward_penalty = self._check_done(new_state)
+        reward += reward_penalty  # Add any additional penalties to the reward
         self.steps_idx += 1
         return new_state, reward, done, {}
 
@@ -112,22 +113,22 @@ class RLPipeline:
             state (np.ndarray): The system state [alpha, alpha_dot, beta, beta_dot].
 
         Returns:
-            List[float]: The observation vector [sin(alpha), cos(alpha), alpha_dot, 
+            List[float]: The observation vector [sin(alpha), cos(alpha), alpha_dot,
                          sin(beta), cos(beta), beta_dot].
         """
         return [np.sin(state[0]), np.cos(state[0]), state[1],
                 np.sin(state[2]), np.cos(state[2]), state[3]]
-    
+
     @property
     def observation_dim(self) -> int:
         """Returns the dimension of the observation space."""
         return 6
-    
+
     @property
     def action_space(self) -> Tuple[float, float]:
         """
         Returns the valid range for the continuous action (torque).
-        
+
         Returns:
             Tuple[float, float]: A tuple of (min_torque, max_torque).
         """
@@ -146,17 +147,17 @@ class RLPipeline:
         # reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/4 - abs(alpha_dot)/10)
 
         # reward = (np.cos((alpha + beta) % (2 * np.pi)) - abs(beta_dot)/4 - abs(alpha_dot)/10)
-        
+
         # Reward for being upright: cos(angle) is 1 when angle is 0.
         total_angle = alpha + beta
-        upright_reward = 1.0 * np.cos(total_angle)
-        
+        upright_reward = 10.0 * np.cos(total_angle)
+
         # Penalty for high angular velocity, encourages stillness.
-        velocity_penalty = 0.4 * (alpha_dot**2 + beta_dot**2)
-        
+        velocity_penalty = 0.5 * alpha_dot**2 + 0.4 * beta_dot**2
+
         # Penalty for high control effort (torque).
-        action_penalty = 0.1 * (action**2)
-        
+        action_penalty = 0.05 * (action**2)
+
         reward = upright_reward - velocity_penalty - action_penalty
         return float(reward)
 
@@ -167,10 +168,17 @@ class RLPipeline:
         Termination occurs if the system has fallen over or if the maximum
         number of steps per episode has been reached.
         """
-        alpha, _, beta, _ = state
-        is_fallen = abs(alpha) > np.pi / 2 or abs(beta) > np.pi / 2
+        alpha, alpha_dot, beta, _ = state
+        # is_fallen = abs(alpha) > np.pi / 2 or abs(beta) > np.pi / 2
+        is_fast_rotating = alpha_dot > 15
         max_steps_reached = self.steps_idx >= self.rl_config['done_conditions']['max_steps']
-        return is_fallen or max_steps_reached
+        if is_fast_rotating:
+            reward_penalty = -1000.0  # Penalty for fast rotation
+            print(f"Episode terminated: Fast rotation={is_fast_rotating}")
+        else:
+            reward_penalty = 0.0
+
+        return is_fast_rotating or max_steps_reached, reward_penalty
 
 
 class Actor(nn.Module):
@@ -197,7 +205,7 @@ class Actor(nn.Module):
         self.fc1 = nn.Linear(obs_dim, 64)
         self.fc2 = nn.Linear(64, 64)
         self.mu_head = nn.Linear(64, action_dim)
-        
+
         # A learnable parameter for the log standard deviation of the action distribution.
         # Initialized to a small value (e.g., 0) for stable starting exploration.
         self.log_std_head = nn.Parameter(torch.zeros(action_dim))
@@ -214,7 +222,7 @@ class Actor(nn.Module):
         """
         x = F.relu(self.fc1(obs))
         x = F.relu(self.fc2(x))
-        
+
         # Get mean of the action, scaled to the correct action range.
         mu = self.mu_head(x)
         mu = torch.clamp(mu, self.action_low * 1.2, self.action_high * 1.2)
@@ -276,10 +284,10 @@ class PPOTrainer:
         self.rl_config = rl_config
         self.device = device
         self.writer = writer
-        
+
         obs_dim = self.pipeline.observation_dim
         action_low, action_high = self.pipeline.action_space
-        
+
         # Initialize Actor and Critic networks
         self.actor = Actor(obs_dim, action_dim=1, action_low_bound=action_low, action_high_bound=action_high).to(self.device)
         self.critic = Critic(obs_dim).to(self.device)
@@ -287,7 +295,7 @@ class PPOTrainer:
         # Initialize optimizers
         self.actor_optimizer = torch.optim.Adam(self.actor.parameters(), lr=self.rl_config['rl_config']['actor_lr'])
         self.critic_optimizer = torch.optim.Adam(self.critic.parameters(), lr=self.rl_config['rl_config']['critic_lr'])
-        
+
         # PPO hyperparameters
         self.gamma = self.rl_config['rl_config']['gamma']
         self.lambda_gae = self.rl_config['rl_config']['lambda_gae']
@@ -306,11 +314,11 @@ class PPOTrainer:
         """
         num_updates = total_timesteps // rollout_steps
         global_step = 0
-        
+
         for update_idx in tqdm(range(num_updates), desc="PPO Updates"):
             # Collect a batch of experience
             rollout_data, rollout_infos = self._collect_rollouts(rollout_steps, global_step)
-            
+
             # Log episodic information from the rollout
             if rollout_infos["ep_rewards"]:
                 avg_reward = np.mean(rollout_infos["ep_rewards"])
@@ -321,7 +329,7 @@ class PPOTrainer:
 
             # Calculate advantages and value targets
             advantages, returns = self._calculate_gae_and_returns(rollout_data)
-            
+
             # Update networks and get loss info
             update_infos = self._update_networks(rollout_data, advantages, returns)
 
@@ -343,7 +351,7 @@ class PPOTrainer:
         """
         # Data storage for the rollout
         observations, actions, log_probs, rewards, dones, values = [], [], [], [], [], []
-        
+
         # Logging specific info
         completed_ep_rewards = []
         completed_ep_lengths = []
@@ -356,9 +364,9 @@ class PPOTrainer:
         for _ in range(num_rollout_steps):
             observations.append(obs)
             current_ep_length += 1
-            
+
             obs_tensor = torch.tensor(obs, dtype=torch.float32).unsqueeze(0).to(self.device)
-            
+
             with torch.no_grad():
                 dist = self.actor(obs_tensor)
                 action = dist.sample()
@@ -372,7 +380,7 @@ class PPOTrainer:
 
             state, reward, done, _ = self.pipeline.step(action_item)
             obs = self.pipeline.state_to_observation(state)
-            
+
             rewards.append(reward)
             dones.append(done)
             current_ep_reward += reward
@@ -384,7 +392,7 @@ class PPOTrainer:
                 current_ep_length = 0
                 state = self.pipeline.reset()
                 obs = self.pipeline.state_to_observation(state)
-        
+
         rollout_data = {
             'observations': torch.tensor(observations, dtype=torch.float32),
             'actions': torch.tensor(actions, dtype=torch.float32),
@@ -393,10 +401,10 @@ class PPOTrainer:
             'dones': torch.tensor(dones, dtype=torch.float32),
             'values': torch.tensor(values, dtype=torch.float32)
         }
-        
+
         info = {"ep_rewards": completed_ep_rewards, "ep_lengths": completed_ep_lengths}
         return rollout_data, info
-        
+
     def _calculate_gae_and_returns(self, rollout_data: Dict) -> Tuple[torch.Tensor, torch.Tensor]:
         """
         Calculates advantages and value targets using Generalized Advantage Estimation (GAE).
@@ -405,7 +413,7 @@ class PPOTrainer:
         num_rollout_steps = len(rewards)
         advantages = torch.zeros(num_rollout_steps)
         last_advantage = 0.0
-        
+
         with torch.no_grad():
             last_state = self.pipeline.environment.state
             last_obs = self.pipeline.state_to_observation(last_state)
@@ -418,20 +426,20 @@ class PPOTrainer:
             delta = rewards[t] + self.gamma * next_value * (1.0 - is_terminal) - values[t]
             last_advantage = delta + self.gamma * self.lambda_gae * (1.0 - is_terminal) * last_advantage
             advantages[t] = last_advantage
-        
+
         returns = advantages + values
         advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
-        
+
         return advantages, returns
 
     def _update_networks(self, rollout_data: Dict, advantages: torch.Tensor, returns: torch.Tensor) -> Dict:
         """
         Updates the Actor and Critic networks using the PPO loss functions.
         """
-        obs, actions, old_log_probs = (rollout_data['observations'], 
-                                       rollout_data['actions'].unsqueeze(1), 
+        obs, actions, old_log_probs = (rollout_data['observations'],
+                                       rollout_data['actions'].unsqueeze(1),
                                        rollout_data['log_probs'])
-        
+
         # To store losses from each epoch
         policy_losses, value_losses, entropies = [], [], []
 
@@ -445,12 +453,12 @@ class PPOTrainer:
                     old_log_probs[batch_indices].to(self.device), advantages[batch_indices].to(self.device),
                     returns[batch_indices].to(self.device)
                 )
-                
+
                 dist = self.actor(batch_obs)
                 entropy = dist.entropy().mean()
                 new_log_probs = dist.log_prob(batch_actions).squeeze()
                 ratio = torch.exp(new_log_probs - batch_old_log_probs)
-                
+
                 surr1 = ratio * batch_advantages
                 surr2 = torch.clamp(ratio, 1 - self.clip_epsilon, 1 + self.clip_epsilon) * batch_advantages
                 policy_loss = -torch.min(surr1, surr2).mean()
@@ -459,7 +467,7 @@ class PPOTrainer:
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
                 self.actor_optimizer.step()
-                
+
                 new_values = self.critic(batch_obs).squeeze()
                 value_loss = F.mse_loss(new_values, batch_returns)
                 self.critic_optimizer.zero_grad()
@@ -537,6 +545,6 @@ if __name__ == '__main__':
     print("Initializing RL Pipeline and PPO Trainer...")
     pipeline = RLPipeline(sim_config=sim_config, rl_config=rl_config)
     trainer = PPOTrainer(pipeline=pipeline, rl_config=rl_config, device=DEVICE, writer=writer)
-    
+
     print("Starting training...")
     trainer.train(total_timesteps=TOTAL_TIMESTEPS, rollout_steps=ROLLOUT_STEPS, save_path=SAVE_PATH)

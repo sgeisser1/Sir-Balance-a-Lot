@@ -23,7 +23,7 @@ motor_saturation_limits:
 
 # Done conditions, when the episode should end
 done_conditions:
-  max_steps: 2048
+  max_steps: 4096 # 2048
 
 # Reinforcement Learning configuration parameters
 rl_config:
@@ -34,4 +34,4 @@ rl_config:
   clip_epsilon: 0.2      # PPO clipping parameter
   n_epochs: 10           # Number of optimization epochs per rollout
   minibatch_size: 64     # Size of mini-batches for network updates
-  entropy_coef: 0.01     # Coefficient for the entropy bonus to encourage exploration
+  entropy_coef: 0.1     # Coefficient for the entropy bonus to encourage exploration

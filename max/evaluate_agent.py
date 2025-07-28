@@ -76,6 +76,7 @@ def plot_diagnostics(data: Dict, model_path: str):
     # --- Plot 1: System State (Angles) ---
     axs[0].plot(time, states[:, 0], label=r'Alpha Angle ($\alpha$)')
     axs[0].plot(time, states[:, 2], label=r'Beta Angle ($\beta$)')
+    axs[0].plot(time, (states[:, 0]+states[:, 2]) % (2 * np.pi), label='Combined Angle', linestyle='--', color='gray')
     axs[0].set_ylabel("Angle (rad)")
     axs[0].legend()
     axs[0].grid(True)
@@ -109,9 +110,9 @@ def plot_diagnostics(data: Dict, model_path: str):
 if __name__ == '__main__':
     # --- Configuration ---
     # !!! IMPORTANT: UPDATE THIS PATH TO YOUR MODEL !!!
-    MODEL_PATH = "trained_models/PPO_1753653406" 
+    MODEL_PATH = "trained_models/PPO_1753733289" 
     SIM_DURATION = 20.0  # seconds
-    INITIAL_STATE = [0.2, 0.0, 0.0, 0.0] 
+    INITIAL_STATE = [0.3, 0.0, 0.1, 0.0] 
 
     DEVICE = torch.device("cpu")
 
