@@ -32,6 +32,87 @@ from physics.physics_engine import PhysicsEngine
 from systems.disk_rod import DiskRod
 from utils.integrators import rk4_step
 
+def _process_pi_placeholders(config: Any) -> Any:
+    """
+    Recursively traverses a dictionary or list and replaces string
+    placeholders "pi", "-pi", and expressions like "0.5 * pi"
+    with their corresponding numpy float values.
+
+    Args:
+        config (Any): The configuration object (dict, list, or primitive).
+
+    Returns:
+        Any: The configuration object with placeholders replaced.
+    """
+    if isinstance(config, dict):
+        # If it's a dictionary, recurse on its values
+        return {key: _process_pi_placeholders(value) for key, value in config.items()}
+    
+    elif isinstance(config, list):
+        # If it's a list, recurse on its items
+        return [_process_pi_placeholders(item) for item in config]
+    
+    elif isinstance(config, str):
+        # If it's a string, check for our placeholders
+        config_lower = config.lower().strip()
+        
+        # Simple case: "pi" or "-pi"
+        if config_lower == "pi":
+            return np.pi
+        if config_lower == "-pi":
+            return -np.pi
+            
+        # Advanced case: expressions like "0.5 * pi" or "pi / 2"
+        # We replace "pi" with its numerical value and evaluate safely.
+        if "pi" in config_lower:
+            try:
+                # Replace "pi" with its string representation for eval
+                safe_expr = config_lower.replace("pi", str(np.pi))
+                
+                # Use eval in a restricted mode for safety.
+                # __builtins__ is empty, so it can't call dangerous functions.
+                # We only allow 'np' for math functions.
+                return eval(safe_expr, {"__builtins__": {}}, {"np": np})
+            except Exception as e:
+                # If evaluation fails, return the original string and warn the user
+                print(f"Warning: Could not evaluate expression '{config}'. Error: {e}")
+                return config
+        
+        # If no "pi" found, return the original string
+        return config
+        
+    # If not a dict, list, or string, return the item as is
+    return config
+
+def load_and_process_config(config_path: str) -> Dict[str, Any]:
+    """
+    Loads a YAML configuration file from the given path and processes it
+    to replace any "pi" string placeholders with their precise numerical values.
+
+    Args:
+        config_path (str): The file path to the YAML configuration file.
+
+    Returns:
+        Dict[str, Any]: The loaded and processed configuration dictionary.
+    
+    Raises:
+        FileNotFoundError: If the file at config_path does not exist.
+    """
+    print(f"Loading and processing configuration from: {config_path}")
+    try:
+        with open(config_path, 'r') as file:
+            # Load the raw config from YAML safely
+            raw_config = yaml.safe_load(file)
+            
+            # Process the raw config to handle 'pi' placeholders
+            processed_config = _process_pi_placeholders(raw_config)
+            
+            print("Configuration processed successfully.")
+            return processed_config
+            
+    except FileNotFoundError:
+        print(f"ERROR: Configuration file not found at '{config_path}'")
+        raise
 
 class RLPipeline:
     """
@@ -55,25 +136,69 @@ class RLPipeline:
             self.system, integrator=rk4_step, dt=self.sim_config['simulation']['dt']
         )
         self.steps_idx = 0
-        self.reset()
+        self.reset_level = 1
+        self.reset(0.0)
 
-    def reset(self) -> np.ndarray:
+    def reset(self, progress_in_percentage: float = 0.0) -> np.ndarray:
         """
         Resets the environment to a random initial state and returns it.
+        Args:
+            progress_in_percentage (float): A value between 0 and 1 indicating
+                                             how far along the current rollout is.
+                                             Important for curriculum learning.
 
         Returns:
             np.ndarray: The initial state of the system [alpha, alpha_dot, beta, beta_dot].
         """
-        initial_state = [
-            np.random.uniform(self.rl_config['reset_environment_limits']['alpha_min'],
-                              self.rl_config['reset_environment_limits']['alpha_max']),
-            np.random.uniform(self.rl_config['reset_environment_limits']['alpha_dot_min'],
-                              self.rl_config['reset_environment_limits']['alpha_dot_max']),
-            np.random.uniform(self.rl_config['reset_environment_limits']['beta_min'],
-                              self.rl_config['reset_environment_limits']['beta_max']),
-            np.random.uniform(self.rl_config['reset_environment_limits']['beta_dot_min'],
-                              self.rl_config['reset_environment_limits']['beta_dot_max'])
-        ]
+
+        # Ciriculum in three stages:
+        # 1. Easy Stabilization: Randomly sample within a small range around the upright position.
+        if progress_in_percentage < 0.33:
+            if self.reset_level == 1:
+                print("\n")
+                print(20* "-")
+                print("Resetting to Easy Stabilization Learning Level")
+                print(20* "-")
+                self.reset_level = 2
+            initial_state = [
+                np.random.uniform(-np.pi/4, np.pi/4),   # alpha in [-pi/4, pi/4]
+                0.0,                                    # alpha_dot in [0, 0]
+                np.random.uniform(-np.pi/4, np.pi/4),   # beta in [-pi/4, pi/4]
+                0.0                                     # beta_dot in [0, 0]
+            ]
+
+        # 2. Swing-up: Positions where the rod is more pointing downwards,
+        if 0.33 <= progress_in_percentage < 0.66:
+            if self.reset_level == 2:
+                print("\n")
+                print(20* "-")
+                print("Resetting to Swing-up Learning Level")
+                print(20* "-")
+                self.reset_level = 3
+            initial_state = [
+                np.pi,  # alpha in [pi, pi] (downwards)
+                0.0,    # alpha_dot in [0, 0]
+                0.0,    # beta in [0, 0] (beta is the relative angle to alpha -> downwards)
+                0.0     # beta_dot in [0, 0]
+            ]
+
+        # 3. Full Swing-up and Stabilization: Randomly sample within the full range of motion.
+        else:
+            if self.reset_level == 3:
+                print("\n")
+                print(20* "-")
+                print("Resetting to Full Swing-up and Stabilization Learning Level")
+                print(20* "-")
+                self.reset_level = 1
+            initial_state = [
+                np.random.uniform(-np.pi, np.pi),  # alpha in [-pi, pi]
+                np.random.uniform(self.rl_config['reset_environment_limits']['alpha_dot_min'],
+                                  self.rl_config['reset_environment_limits']['alpha_dot_max']),
+                np.random.uniform(-np.pi, np.pi),  # beta in [-pi, pi]
+                np.random.uniform(self.rl_config['reset_environment_limits']['beta_dot_min'],
+                                  self.rl_config['reset_environment_limits']['beta_dot_max'])
+            ]
+
         self.environment.set_initial_state(initial_state)
         self.steps_idx = 0
         return self.environment.state
@@ -139,26 +264,38 @@ class RLPipeline:
         """
         Calculates the reward for a given state and action.
 
-        The reward function encourages the agent to keep the rods upright
-        while minimizing angular velocity and control effort.
+        This function is shaped to encourage both swing-up and stabilization.
         """
         alpha, alpha_dot, beta, beta_dot = state
-
-        # reward = (((alpha + beta) % (2 * np.pi) - np.pi) - abs(beta_dot)/4 - abs(alpha_dot)/10)
-
-        # reward = (np.cos((alpha + beta) % (2 * np.pi)) - abs(beta_dot)/4 - abs(alpha_dot)/10)
-
-        # Reward for being upright: cos(angle) is 1 when angle is 0.
         total_angle = alpha + beta
-        upright_reward = 10.0 * np.cos(total_angle)
 
-        # Penalty for high angular velocity, encourages stillness.
-        velocity_penalty = 0.5 * alpha_dot**2 + 0.4 * beta_dot**2
+        # --- 1. Stabilization Reward ---
+        # This is the primary goal: be upright and still.
+        # cos(total_angle) is 1 when upright, -1 when down.
+        # We use (cos(total_angle) + 1) / 2 to scale it from 0 to 1.
+        upright_reward = 5.0 * ((np.cos(total_angle) + 1.0) / 2.0)
 
-        # Penalty for high control effort (torque).
-        action_penalty = 0.05 * (action**2)
+        # Penalize velocity to encourage stability once upright.
+        velocity_penalty = 0.1 * alpha_dot**2 + 0.1 * beta_dot**2
 
-        reward = upright_reward - velocity_penalty - action_penalty
+        # Penalize control effort.
+        action_penalty = 0.01 * (action**2)
+        
+        stabilization_reward = upright_reward - velocity_penalty - action_penalty
+        
+        # --- 2. Swing-up Reward ---
+        # This reward encourages gaining energy to swing the pendulum up.
+        # We only give this reward when the pendulum is NOT near the top.
+        # This term is proportional to the rotational kinetic energy.
+        swing_up_bonus = 0.0
+        # Check if the rod is mostly pointing downwards
+        if np.cos(total_angle) < 0.2: # i.e., angle is further than ~78 degrees from vertical
+            # Reward it for building angular velocity to swing up.
+            # This rewards the agent for "kicking" and building momentum.
+            swing_up_bonus = 0.2 * (alpha_dot**2 + beta_dot**2)
+
+        # The final reward is a combination of both goals.
+        reward = stabilization_reward + swing_up_bonus
         return float(reward)
 
     def _check_done(self, state: np.ndarray) -> bool:
@@ -313,6 +450,7 @@ class PPOTrainer:
             rollout_steps (int): The number of steps to collect in each rollout before updating.
         """
         num_updates = total_timesteps // rollout_steps
+        self.total_steps = num_updates * rollout_steps
         global_step = 0
 
         for update_idx in tqdm(range(num_updates), desc="PPO Updates"):
@@ -390,7 +528,7 @@ class PPOTrainer:
                 completed_ep_lengths.append(current_ep_length)
                 current_ep_reward = 0.0
                 current_ep_length = 0
-                state = self.pipeline.reset()
+                state = self.pipeline.reset(current_global_step/self.total_steps)
                 obs = self.pipeline.state_to_observation(state)
 
         rollout_data = {

@@ -3,19 +3,22 @@ import torch
 import os
 import time
 
-from rl.rl_pipeline import RLPipeline, PPOTrainer, SummaryWriter
+from rl.rl_pipeline import RLPipeline, PPOTrainer, SummaryWriter, load_and_process_config
 
 # --- Configuration ---
-# Simulation parameters for the physics engine and environment
-with open('max/configs/disk_rod_default.yml', 'r') as file:
-    sim_config = yaml.safe_load(file)
+# # Simulation parameters for the physics engine and environment
+# with open('max/configs/disk_rod_default.yml', 'r') as file:
+#     sim_config = yaml.safe_load(file)
 
-# Reinforcement learning and PPO-specific hyperparameters
-with open('max/configs/rl.yml', 'r') as file:
-    rl_config = yaml.safe_load(file)
+# # Reinforcement learning and PPO-specific hyperparameters
+# with open('max/configs/rl.yml', 'r') as file:
+#     rl_config = yaml.safe_load(file)
+
+sim_config = load_and_process_config('max/configs/disk_rod_default.yml')
+rl_config = load_and_process_config('max/configs/rl.yml') # Handles expressions like: alpha_min: "-pi / 2" # Will be converted to -1.57079...
 
 # --- Training Parameters ---
-TOTAL_TIMESTEPS = 1000000
+TOTAL_TIMESTEPS = 100000
 ROLLOUT_STEPS = 2048*4
 RUN_NAME = f"PPO_{int(time.time())}"
 LOG_PATH = f"runs/{RUN_NAME}"

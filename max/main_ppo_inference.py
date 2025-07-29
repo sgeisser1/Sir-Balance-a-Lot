@@ -8,7 +8,7 @@ from typing import Callable
 from physics.physics_engine import PhysicsEngine
 from systems.disk_rod import DiskRod
 from visualization.visualizer import Visualizer
-from rl.rl_pipeline import Actor, RLPipeline
+from rl.rl_pipeline import Actor, RLPipeline, load_and_process_config
 
 def create_actor_policy(
     actor_model: Actor,
@@ -84,20 +84,22 @@ def plot_history(history: dict, title: str):
 
 if __name__ == '__main__':
     # --- Configuration ---
-    MODEL_PATH = "trained_models/PPO_1753804939"
-    SIM_DURATION = 30.0  # seconds
+    MODEL_PATH = "trained_models/PPO_1753734483"
+    SIM_DURATION = 60.0  # seconds
     
     # Start the system with a noticeable but recoverable imbalance
-    INITIAL_STATE = [-1.5, 1.1, -0.1, -2.0] # [0.3, 0.0, 0.1, 0.0] 
+    INITIAL_STATE = [np.pi, 0.0, 0.0, 0.0] # [-1.5, 1.1, -0.1, -2.0] # [0.3, 0.0, 0.1, 0.0] 
 
     # Use CPU for inference. It's generally sufficient and more portable.
     DEVICE = torch.device("cpu")
 
     # --- Step 2: Load configs to properly initialize everything ---
-    with open('max/configs/disk_rod_default.yml', 'r') as file:
-        sim_config = yaml.safe_load(file)
-    with open('max/configs/rl.yml', 'r') as file:
-        rl_config = yaml.safe_load(file)
+    # with open('max/configs/disk_rod_default.yml', 'r') as file:
+    #     sim_config = yaml.safe_load(file)
+    # with open('max/configs/rl.yml', 'r') as file:
+    #     rl_config = yaml.safe_load(file)
+    sim_config = load_and_process_config('max/configs/disk_rod_default.yml')
+    rl_config = load_and_process_config('max/configs/rl.yml')  # Handles expressions like: alpha_min: "-pi / 2" # Will be converted to -1.57079...
 
     # --- Step 3: Initialize and load the trained Actor model ---
     print(f"Loading actor model from: {MODEL_PATH}")

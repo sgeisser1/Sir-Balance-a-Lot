@@ -1,13 +1,13 @@
 # Reset Environment limits
 reset_environment_limits:
-  alpha_max: 2.5
-  alpha_min: -2.5
-  alpha_dot_max: 2.0
-  alpha_dot_min: -2.0
-  beta_max: 2.5
-  beta_min: -2.5
-  beta_dot_max: 2.0
-  beta_dot_min: -2.0
+  alpha_max: "pi"
+  alpha_min: "pi"
+  alpha_dot_max: 0.0
+  alpha_dot_min: 0.0
+  beta_max: 0.0
+  beta_min: 0.0
+  beta_dot_max: 0.0
+  beta_dot_min: 0.0
 
 # Default parameters for the observation limits of the rl environment
 observation_limits:
