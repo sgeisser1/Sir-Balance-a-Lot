@@ -1,13 +1,13 @@
 # Reset Environment limits
 reset_environment_limits:
-  alpha_max: 0.3
-  alpha_min: 0.3
-  alpha_dot_max: 0.0
-  alpha_dot_min: 0.0
-  beta_max: 0.1
-  beta_min: 0.1
-  beta_dot_max: 0.0
-  beta_dot_min: 0.0
+  alpha_max: 2.5
+  alpha_min: -2.5
+  alpha_dot_max: 2.0
+  alpha_dot_min: -2.0
+  beta_max: 2.5
+  beta_min: -2.5
+  beta_dot_max: 2.0
+  beta_dot_min: -2.0
 
 # Default parameters for the observation limits of the rl environment
 observation_limits:
@@ -18,8 +18,8 @@ observation_limits:
 
 # Default motor saturation limits
 motor_saturation_limits:
-  torque_alpha_max: 20.0
-  torque_alpha_min: -20.0
+  torque_alpha_max: 10.0
+  torque_alpha_min: -10.0
 
 # Done conditions, when the episode should end
 done_conditions:

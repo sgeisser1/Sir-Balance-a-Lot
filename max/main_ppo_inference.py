@@ -84,7 +84,7 @@ def plot_history(history: dict, title: str):
 
 if __name__ == '__main__':
     # --- Configuration ---
-    MODEL_PATH = "trained_models/PPO_1753734483"
+    MODEL_PATH = "trained_models/PPO_1753804939"
     SIM_DURATION = 30.0  # seconds
     
     # Start the system with a noticeable but recoverable imbalance
