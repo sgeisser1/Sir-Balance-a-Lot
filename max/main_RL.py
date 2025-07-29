@@ -15,7 +15,7 @@ with open('max/configs/rl.yml', 'r') as file:
     rl_config = yaml.safe_load(file)
 
 # --- Training Parameters ---
-TOTAL_TIMESTEPS = 200000
+TOTAL_TIMESTEPS = 10000000
 ROLLOUT_STEPS = 2048*4
 RUN_NAME = f"PPO_{int(time.time())}"
 LOG_PATH = f"runs/{RUN_NAME}"
