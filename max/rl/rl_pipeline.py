@@ -289,10 +289,10 @@ class RLPipeline:
         # This term is proportional to the rotational kinetic energy.
         swing_up_bonus = 0.0
         # Check if the rod is mostly pointing downwards
-        if np.cos(total_angle) < 0.2: # i.e., angle is further than ~78 degrees from vertical
+        if np.cos(total_angle) < 0.1: # i.e., angle is further than ~78 degrees from vertical
             # Reward it for building angular velocity to swing up.
             # This rewards the agent for "kicking" and building momentum.
-            swing_up_bonus = 0.2 * (alpha_dot**2 + beta_dot**2)
+            swing_up_bonus = 0.05 * (max(5, abs(alpha_dot)) + max(5, abs(beta_dot)))
 
         # The final reward is a combination of both goals.
         reward = stabilization_reward + swing_up_bonus
@@ -307,7 +307,7 @@ class RLPipeline:
         """
         alpha, alpha_dot, beta, _ = state
         # is_fallen = abs(alpha) > np.pi / 2 or abs(beta) > np.pi / 2
-        is_fast_rotating = alpha_dot > 15
+        is_fast_rotating = alpha_dot > 20
         max_steps_reached = self.steps_idx >= self.rl_config['done_conditions']['max_steps']
         if is_fast_rotating:
             reward_penalty = -1000.0  # Penalty for fast rotation

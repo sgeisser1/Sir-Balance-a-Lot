@@ -18,7 +18,7 @@ sim_config = load_and_process_config('max/configs/disk_rod_default.yml')
 rl_config = load_and_process_config('max/configs/rl.yml') # Handles expressions like: alpha_min: "-pi / 2" # Will be converted to -1.57079...
 
 # --- Training Parameters ---
-TOTAL_TIMESTEPS = 100000
+TOTAL_TIMESTEPS = 10000000
 ROLLOUT_STEPS = 2048*4
 RUN_NAME = f"PPO_{int(time.time())}"
 LOG_PATH = f"runs/{RUN_NAME}"
