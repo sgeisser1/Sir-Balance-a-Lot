@@ -1,4 +1,8 @@
 numpy
+# numpy<2.0 # Why?
 pandas
 matplotlib
 pyyaml
+torch
+tensorboard
+tqdm

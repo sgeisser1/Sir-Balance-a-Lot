@@ -9,10 +9,7 @@ setup(
     install_requires=[
         'numpy',
         'torch',
-        'gym',
         'matplotlib',
-        'pybullet',  # or mujoco, depending on sim backend
-        'scipy',
         'tqdm'
     ],
     classifiers=[
@@ -20,6 +17,6 @@ setup(
         'License :: OSI Approved :: MIT License',
         'Operating System :: OS Independent',
     ],
-    python_requires='>=3.8',
+    python_requires='>=3.9',
     include_package_data=True,
 )
