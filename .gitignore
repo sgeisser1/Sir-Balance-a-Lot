@@ -115,7 +115,7 @@ Temporary Items
 [Ll]ib
 [Ll]ib64
 [Ll]ocal
-[Ss]cripts
+# [Ss]cripts # Manually uncommented to include scripts/ directory
 pyvenv.cfg
 .venv
 pip-selfcheck.json

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sir-balance-a-lot"
+version = "0.1.0"
+description = "Reinforcement learning and sim-to-real transfer for a disk-and-rod balancing system"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+    { name = "Max Greiner" },
+    { name = "Stephan Geisser" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+
+# Light core only: whatever every subpackage (sim, rl, real) needs.
+dependencies = [
+    "numpy",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+# Plotting / animation of simulation results (sim.visualizer).
+viz = ["matplotlib", "pandas"]
+# Training. Heavy, so kept out of the core (the real-hardware machine may not need it).
+rl = ["torch", "tensorboard", "tqdm"]
+# Future: hardware interface (sir_balance_a_lot.real), e.g. "pyserial".
+# real = []
+dev = ["pytest"]
+all = ["sir-balance-a-lot[viz,rl,dev]"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
