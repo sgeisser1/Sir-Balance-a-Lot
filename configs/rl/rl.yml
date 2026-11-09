@@ -1,0 +1,37 @@
+# Reset Environment limits
+reset_environment_limits:
+  alpha_max: 0.5
+  alpha_min: -0.5
+  beta_max: 0.5
+  beta_min: -0.5
+  alpha_dot_max: 2.0
+  alpha_dot_min: -2.0
+  beta_dot_max: 2.0
+  beta_dot_min: -2.0
+
+# Default parameters for the observation limits of the rl environment
+observation_limits:
+  alpha_dot_max: 2.0
+  alpha_dot_min: -2.0
+  beta_dot_max: 2.0
+  beta_dot_min: -2.0
+
+# Default motor saturation limits
+motor_saturation_limits:
+  torque_alpha_max: 1.0
+  torque_alpha_min: -1.0
+
+# Done conditions, when the episode should end
+done_conditions:
+  max_steps: 1500
+
+# Reinforcement Learning configuration parameters
+rl_config:
+  actor_lr: 0.0003         # Learning rate for the policy network
+  critic_lr: 0.001        # Learning rate for the value network
+  gamma: 0.99            # Discount factor for future rewards
+  lambda_gae: 0.95       # Lambda for Generalized Advantage Estimation
+  clip_epsilon: 0.2      # PPO clipping parameter
+  n_epochs: 10           # Number of optimization epochs per rollout
+  minibatch_size: 64     # Size of mini-batches for network updates
+  entropy_coef: 0.01     # Coefficient for the entropy bonus to encourage exploration

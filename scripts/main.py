@@ -5,10 +5,7 @@ import yaml
 import numpy as np
 import os
 
-print(os.listdir('max/configs'))  # Ensure the configs directory exists
-
-# Load the configuration
-with open('max/configs/disk_rod_default.yml', 'r') as file:
+with open('configs/system/disk_rod_default.yml', 'r') as file:
     config = yaml.safe_load(file)
 
 print("Configuration loaded:", config)

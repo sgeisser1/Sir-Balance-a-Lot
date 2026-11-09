@@ -1,0 +1,44 @@
+import yaml
+import torch
+import os
+import time
+
+from sir_balance_a_lot.rl import RLPipeline, PPOTrainer, SummaryWriter
+
+# --- Configuration ---
+# Simulation parameters for the physics engine and environment
+with open('configs/system/disk_rod_default.yml', 'r') as file:
+    sim_config = yaml.safe_load(file)
+
+# Reinforcement learning and PPO-specific hyperparameters
+with open('configs/rl/rl.yml', 'r') as file:
+    rl_config = yaml.safe_load(file)
+
+# --- Training Parameters ---
+TOTAL_TIMESTEPS = 100000
+ROLLOUT_STEPS = 2048
+RUN_NAME = f"PPO_{int(time.time())}"
+LOG_PATH = f"runs/{RUN_NAME}"
+SAVE_PATH = f"trained_models/{RUN_NAME}"
+
+# --- Setup and Run Training ---
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Using device: {DEVICE}")
+print(f"TensorBoard log directory: {LOG_PATH}")
+print(f"Models will be saved to: {SAVE_PATH}")
+
+## ADDED: Initialize the SummaryWriter
+writer = SummaryWriter(LOG_PATH)
+# You can add hyperparameters to the TensorBoard UI
+writer.add_text(
+    "hyperparameters",
+    "|param|value|\n|-|-|\n%s" % ("\n".join([f"|{key}|{value}|" for key, value in rl_config['rl_config'].items()])),
+)
+
+
+print("Initializing RL Pipeline and PPO Trainer...")
+pipeline = RLPipeline(sim_config=sim_config, rl_config=rl_config)
+trainer = PPOTrainer(pipeline=pipeline, rl_config=rl_config, device=DEVICE, writer=writer)
+
+print("Starting training...")
+trainer.train(total_timesteps=TOTAL_TIMESTEPS, rollout_steps=ROLLOUT_STEPS, save_path=SAVE_PATH)
