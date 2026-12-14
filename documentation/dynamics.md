@@ -23,6 +23,12 @@ U_d &= 0
 
 ### Rod
 **Kinetic energy of the rod:**
+
+> **König's theorem**
+> The hinge of the rod moves (it sits on the rotating disk), so we do not treat the rod as a pure rotation about a fixed point. Instead we split the kinetic energy of a rigid body in planar motion into the motion of its center of mass and the rotation *about* its center of mass:
+> $$T = \underbrace{\frac{1}{2} m\, v_{cm}^2}_{\text{translation of the center of mass}} + \underbrace{\frac{1}{2} I_{cm}\, \omega^2}_{\text{rotation about the center of mass}}$$
+> with $m$ the mass, $v_{cm}$ the speed of the center of mass, $\omega$ the angular velocity and $I_{cm}$ the moment of inertia **about the center of mass**.
+
 Rod's center of mass is at $\frac{L}{2}$ and it's position is given by:
 $$\begin{align}
 x_r &= -r \sin(\alpha) - \frac{L}{2} \sin(\alpha + \beta) \\
@@ -45,7 +51,9 @@ The rod does not only have translational kinetic energy, but also rotational kin
 From this, we can conclude:
 $$T_{rotational} = \frac{1}{2}I_r \left(\frac{d}{dt}(\alpha + \beta) \right)^2 = \frac{1}{2}I_r (\dot\alpha + \dot\beta)^2$$
 
-The kinetic and potential energy of the rod is given by: $$T = \frac{1}{2}m_r v_r^2 + \frac{1}{2}I_r(\dot\alpha + \dot\beta)$$
+The kinetic and potential energy of the rod is given by: $$T = \frac{1}{2}m_r v_r^2 + \frac{1}{2}I_r(\dot\alpha + \dot\beta)^2$$
+
+> **Note:** This is König's theorem. $v_r$ is the velocity and $I_r = \frac{1}{12} m_r L^2$ is the moment of inertia **about the center of mass**.
 
 **Potential energy of the rod:**
 The potential energy $U_r$ is the height of the rod's center of mass - relative to any arbitrarily chosen reference point.
@@ -193,4 +201,19 @@ $$\begin{equation}
 \end{equation}$$
 
 Above we have the general formula, with $b$ the viscous damping coefficient $[\text{Nms/rad}]$ and $\omega$ the angular velocity $[\text{rad/s}]$, resulting in a torque $\tau_f$ in $[\text{Nm}]$.
+
+### Check: kinetic energy of the rod with $\dot\alpha = 0$
+If the disk is held still ($\dot\alpha = 0$), the hinge is fixed and the rod is a simple pendulum swinging about its end. Then we can compute the kinetic energy in two ways, which must agree. For a uniform rod of length $L$ and mass $m_r$, the two moments of inertia are:
+$$I_{cm} = \int_{-L/2}^{L/2} \frac{m_r}{L}\, s^2\, ds = \frac{1}{12} m_r L^2 \qquad\qquad I_{hinge} = \int_{0}^{L} \frac{m_r}{L}\, s^2\, ds = \frac{1}{3} m_r L^2$$
+(consistent with the parallel-axis theorem: $I_{hinge} = I_{cm} + m_r (L/2)^2$).
+
+**Way A: pure rotation about the fixed hinge.** Only the inertia about the hinge appears:
+$$T = \frac{1}{2} I_{hinge}\, \dot\beta^2 = \frac{1}{2} \cdot \frac{1}{3} m_r L^2\, \dot\beta^2$$
+
+**Way B: König's theorem** (the form used above). With $\dot\alpha = 0$ we get $v_r^2 = \left(\frac{L}{2}\right)^2 \dot\beta^2$ from the expression for $v_r^2$, so
+$$T = \frac{1}{2} m_r \left(\frac{L}{2}\right)^2 \dot\beta^2 + \frac{1}{2} I_{cm}\, \dot\beta^2 = \frac{1}{2} \left( \frac{1}{4} + \frac{1}{12} \right) m_r L^2\, \dot\beta^2 = \frac{1}{2} \cdot \frac{1}{3} m_r L^2\, \dot\beta^2$$
+
+Both give the same result. The pitfall is to mix the two ways: inserting $I_{hinge}$ into the König form gives $\frac{1}{2}\left(\frac{1}{4} + \frac{1}{3}\right) m_r L^2 \dot\beta^2 = \frac{1}{2} \cdot \frac{7}{12} m_r L^2 \dot\beta^2$, which is too large, because the offset $m_r (L/2)^2$ is counted once in $v_r^2$ and once more in $I_{hinge}$.
+
+In the mass matrix this means $M_{22} = I_r + m_r (L/2)^2$ must equal $I_{hinge} = \frac{1}{3} m_r L^2$, so $I_r = I_{cm}$. For $\dot\alpha \neq 0$ the hinge moves, so only Way B is applicable.
 

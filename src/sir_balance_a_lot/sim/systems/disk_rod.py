@@ -29,7 +29,7 @@ class DiskRod(BaseSystem):
         self.hinge_position = self.config['rod']['position_joint']
         self.hinge_relative = self.hinge_position / self.L
         # self.I_r = self.config['rod']['inertia']
-        self.I_r = self._calculate_rod_inertia()
+        self.I_r = self._calculate_rod_inertia()  # About the rod's center of mass, NOT the hinge
 
         # Friction parameters
         self.friction_alpha = self.config['disk']['friction_alpha']
@@ -39,20 +39,21 @@ class DiskRod(BaseSystem):
         self.rod_diameter = self.hinge_relative * self.L # Some arbitrary definition for visualization
 
     def _calculate_rod_inertia(self) -> float:
-        """Calculates moment of inertia of the rod w.r.t. hinge."""
-        a = -self.hinge_position
-        b = self.L - self.hinge_position
-        density_per_length = self.m_r / self.L
-        I_r = 1/3 * density_per_length * (b**3 - a**3)  # Parallel axis theorem
+        """Calculates moment of inertia of the rod about its CENTER OF MASS (not about the hinge).
 
-        # Check with parallel axis theorem
-        I_r_check = 1/12 * self.m_r * self.L**2 + self.m_r * (self.L/2 - self.hinge_position)**2
-
-        assert np.isclose(I_r, I_r_check), f"Calculated inertia {I_r} does not match parallel axis theorem {I_r_check}."
-        return 1/3 * density_per_length * (b**3 - a**3)
+        The EoM (see documentation/dynamics.md) use König's theorem: the translation
+        of the center of mass is covered by m_r * v_cm^2 / 2, so I_r must be the
+        inertia about the center of mass. The hinge offset m_r * (L/2)^2 is added
+        separately in `_M`. Using the inertia about the hinge here would count it twice.
+        """
+        return 1/12 * self.m_r * self.L**2
 
     def _M(self, state: np.array) -> np.array:
-        """Returns mass matrix M for a given state."""
+        """Returns mass matrix M for a given state.
+
+        Note: `self.I_r` is the rod inertia about its center of mass. The terms
+        `m_r * (L/2)**2` supply the offset to the hinge (König's theorem).
+        """
         # Unpack the state vector
         alpha, alpha_dot, beta, beta_dot = state
         M11 = self.I_d + self.I_r + self.m_r * (self.r**2 + (self.L / 2)**2 + self.r * self.L * np.cos(beta))

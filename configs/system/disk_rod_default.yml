@@ -23,5 +23,5 @@ rod:
   mass: 0.5 # kg
   length: 1.0 # m
   position_joint: 0.1
-  # inertia: 0.1 # kg*m^2 (rotational moment of inertia w.r.t hinge)
+  # inertia: 0.1 # kg*m^2 (rotational moment of inertia w.r.t. the rod's center of mass, NOT the hinge)
   friction_beta: 0.002 # Friction coefficient for rod
