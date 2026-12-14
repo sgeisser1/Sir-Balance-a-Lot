@@ -13,7 +13,7 @@ In a first step, we want to get a minimal set of the following to work;
 ## Simulation
 - [x] Derivation of EoM
 - [x] Home-made **ideal** (no friction) simulation environment
-- [ ] Fix rod inertia in `DiskRod._M` ([details](#rod-inertia-counted-twice))
+- [x] Fix rod inertia in `DiskRod._M` ([details](#rod-inertia-counted-twice))
 - [ ] Add a bench-sized system config ([details](#bench-sized-config))
 - [ ] Research [Gymnasium](https://gymnasium.farama.org/) for sim environment --> move it?
 - [ ] Expand simulation environment with imperfections
@@ -43,10 +43,9 @@ In a first step, we want to get a minimal set of the following to work;
 # Details
 ## Simulation
 ### Rod inertia counted twice
-[dynamics.md](documentation/dynamics.md) writes the rod's kinetic energy as $\frac12 m_r v_{cm}^2 + \frac12 I_r \omega^2$, so $I_r$ must be about the rod's center of mass, $m_r L^2/12$. `_calculate_rod_inertia` in [disk_rod.py](src/sir_balance_a_lot/sim/systems/disk_rod.py) returns it about the hinge, so `_M` counts the offset term twice. The simulated rod falls too slowly: with the dimensions in [hardware.md §4](research/hardware.md#4-minimum-motor-specs), the upright unstable pole is 9.2 rad/s in code against 12.7 rad/s with the correct inertia.
-- Use $I_r = m_r L^2/12$.
-- `rod.position_joint` only enters the inertia, while `_M`, `_C` and `_G` assume the hinge at the rod's end ($L/2$). Either set it to 0, or use the hinge-to-center distance everywhere.
-- The old copy in `max/systems/disk_rod.py` has the same code.
+Fixed in [disk_rod.py](src/sir_balance_a_lot/sim/systems/disk_rod.py): $I_r = m_r L^2/12$, about the center of mass. Still open:
+- `rod.position_joint` no longer enters the dynamics, which assume the hinge at the rod's end ($L/2$); it only affects the animation and `rod_diameter`. Set it to 0 and give the drawn rod width its own key.
+- The old copy in `max/systems/disk_rod.py` still has the old code.
 
 ### Bench-sized config
 [disk_rod_default.yml](configs/system/disk_rod_default.yml) describes a large rig ($r = 0.45$ m, $L = 1$ m, $m_r = 0.5$ kg). Holding its rod at 90° takes $m_r g r = 2.2$ Nm, but `torque_alpha_max` in [rl.yml](configs/rl/rl.yml) is 1.0 Nm, so the disk cannot hold beyond about 27°.
