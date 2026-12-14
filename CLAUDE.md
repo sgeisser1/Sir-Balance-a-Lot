@@ -84,3 +84,4 @@ Ensure your help is always targeted and in scope of the question, don't blow thi
 - Always ask before creating multiple new files or proposing a new cross-file structure
 - You may always create singular files for explanation purposes or for exercises
 - Adhere to strict best-practices for code and documentation
+- Use websearch as minimal as possible. If you think it's necessary, ask immediately and give short 1-2 sentence as to why.
