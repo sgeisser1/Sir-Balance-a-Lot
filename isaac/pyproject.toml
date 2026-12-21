@@ -1,0 +1,86 @@
+[build-system]
+requires = ["uv_build>=0.12.6,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "sbal_isaac"
+version = "0.1.0"
+description = "Isaac Lab simulation of the Sir Balance-a-Lot disk-rod system."
+readme = "README.md"
+authors = [
+    { name = "Max Greiner" },
+    { name = "Stephan Geisser" },
+]
+requires-python = ">=3.12,<3.13"
+# rsl-rl: the RL library (PPO). importers: converts URDF to USD.
+dependencies = ["isaaclab-dev[rsl-rl,importers]"]
+
+# Isaac Lab imports this module at start, which registers our task.
+[project.entry-points."isaaclab.tasks"]
+sbal_isaac = "sbal_isaac"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.11"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# Isaac Lab config classes use mutable class attributes on purpose.
+ignore = ["RUF012"]
+
+# ---------------------------------------------------------------------------
+# Everything below is copied from the Isaac Lab project template. It tells uv
+# where to find Isaac Lab and which package versions fit together.
+# ---------------------------------------------------------------------------
+[tool.uv]
+index-strategy = "unsafe-best-match"
+prerelease = "allow"
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+override-dependencies = [
+    "numpy>=2",
+    "mujoco~=3.12.0",
+    "mujoco-warp~=3.12.0",
+    "newton[sim]==1.6.1",
+    "newton-usd-schemas>=0.5.0",
+    "usd-exchange==3.0.1",
+    "usd-optimize~=1.3.1",
+    "torch==2.11.0",
+    "torchvision==0.26.0",
+    "fsspec>=2026.6.0",
+    "packaging>=20,<27",
+    "urllib3>=2.8.0",
+]
+
+# The Isaac Lab source checkout must lie next to this repository.
+[tool.uv.sources]
+"isaaclab" = { path = "../../IsaacLab/source/isaaclab", editable = true }
+"isaaclab-assets" = { path = "../../IsaacLab/source/isaaclab_assets", editable = true }
+"isaaclab-contrib" = { path = "../../IsaacLab/source/isaaclab_contrib", editable = true }
+"isaaclab-dev" = { path = "../../IsaacLab", editable = true }
+"isaaclab-experimental" = { path = "../../IsaacLab/source/isaaclab_experimental", editable = true }
+"isaaclab-newton" = { path = "../../IsaacLab/source/isaaclab_newton", editable = true }
+"isaaclab-ov" = { path = "../../IsaacLab/source/isaaclab_ov", editable = true }
+"isaaclab-physx" = { path = "../../IsaacLab/source/isaaclab_physx", editable = true }
+"isaaclab-ppisp" = { path = "../../IsaacLab/source/isaaclab_ppisp", editable = true }
+"isaaclab-rl" = { path = "../../IsaacLab/source/isaaclab_rl", editable = true }
+"isaaclab-tasks" = { path = "../../IsaacLab/source/isaaclab_tasks", editable = true }
+"isaaclab-tasks-experimental" = { path = "../../IsaacLab/source/isaaclab_tasks_experimental", editable = true }
+"isaaclab-visualizers" = { path = "../../IsaacLab/source/isaaclab_visualizers", editable = true }
+"torch" = { index = "pytorch-cu130" }
+"torchvision" = { index = "pytorch-cu130" }
+
+[tool.uv.build-backend]
+module-name = "sbal_isaac"
+
+[[tool.uv.index]]
+url = "https://pypi.nvidia.com"
+explicit = false
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

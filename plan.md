@@ -21,7 +21,7 @@ In a first step, we want to get a minimal set of the following to work;
   - [ ] Actuator model: torque limit and voltage mode ([details](#actuator-model))
   - [ ] Delay on rod angle and action ([details](#delay))
 - [ ] Isaac Lab 3.0 + Newton simulation ([details](#isaac-lab-simulation))
-  - [ ] Scaffold Isaac Lab project in `isaac/`
+  - [x] Scaffold Isaac Lab project in `isaac/` ([readme](isaac/README.md))
   - [ ] Generate simple disk-rod URDF from the system config
   - [ ] Passive drop test, compared against the home-made simulation
   - [ ] RL environment with `sin`/`cos` angle observations
@@ -52,7 +52,7 @@ In a first step, we want to get a minimal set of the following to work;
 Rebuild the simulation in Isaac Lab 3.0 with the Newton backend (MJWarp solver), next to the home-made one, which stays as the independent reference.
 - Lives in `isaac/` as its own `uv` project (Python 3.12), so the light core package stays untouched.
 - The URDF is generated from the system config. Link names (`base`, `disk`, `rod`), joint names (`base_to_disk` = $\alpha$, `disk_to_rod` = $\beta$), axes and zero pose are the contract; a later FreeCAD export keeps them and replaces the file.
-- Angles as in the [conventions](CLAUDE.md#conventions). The policy sees $\sin$ and $\cos$ of each angle instead of the angle, so there is no jump at $\pm\pi$.
+- Angles as in the [conventions](documentation/dynamics.md#conventions). The policy sees $\sin$ and $\cos$ of each angle instead of the angle, so there is no jump at $\pm\pi$.
 - The rod angle is observed the way the camera delivers it: with noise, offset and delay, all randomized. Mass, inertia, friction and motor torque gain are randomized too.
 
 ### Rod inertia counted twice
