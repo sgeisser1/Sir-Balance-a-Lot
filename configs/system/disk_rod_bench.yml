@@ -18,6 +18,7 @@ disk:
   radius: 0.1 # m
   position_joint: 0.1 # m (radial distance from center to joint where rod is attached)
   friction_alpha: 0.0001 # Viscous friction of the disk bearing, Nms/rad
+  torque_max: 0.2 # Nm, largest motor torque in either direction
 
 rod:
   mass: 0.05 # kg

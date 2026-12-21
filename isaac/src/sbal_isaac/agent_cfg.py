@@ -12,7 +12,7 @@ class DiskRodPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     """PPO training settings for the disk-rod task."""
 
     num_steps_per_env = 16
-    max_iterations = 150
+    max_iterations = 300
     save_interval = 50
     experiment_name = "disk_rod"
     obs_groups = {"actor": ["policy"], "critic": ["policy"]}

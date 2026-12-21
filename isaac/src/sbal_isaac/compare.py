@@ -5,6 +5,7 @@ friction. Run inside ``isaac/`` to write an animation of both side by side::
 
     uv run python -m sbal_isaac.compare                 # rod swings below the disk
     uv run python -m sbal_isaac.compare --start fall    # rod falls from near upright
+    uv run python -m sbal_isaac.compare --start tilt --friction 0.003 0.001 --speed 0.5
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
 START_STATES = {
     "swing": [math.pi, 0.0, 0.4, 0.0],  # hinge at the bottom, rod hanging and pushed aside: regular
     "fall": [0.3, 0.0, 0.5, 0.0],  # near upright: chaotic, the two drift apart after about 1 s
+    "tilt": [math.radians(25), 0.0, math.radians(-10), 0.0],  # alpha = 25 deg, beta = -10 deg, at rest
 }
 
 
@@ -112,7 +114,7 @@ def simulate_isaac(
     return np.array(angles)
 
 
-def animate(reference: np.ndarray, isaac: np.ndarray, dt: float, output: Path, fps: int = 25) -> None:
+def animate(reference: np.ndarray, isaac: np.ndarray, dt: float, output: Path, speed: float = 1.0) -> None:
     """Write an animation with both simulations side by side and their difference.
 
     Args:
@@ -120,7 +122,7 @@ def animate(reference: np.ndarray, isaac: np.ndarray, dt: float, output: Path, f
         isaac: Angles ``[alpha, beta]`` of Isaac Lab, shape ``(steps, 2)``.
         dt: Time step of both [s].
         output: File to write (``.gif``).
-        fps: Frames per second; the animation plays in real time.
+        speed: Playback speed; 1.0 is real time, 0.5 is half speed.
     """
     import matplotlib
 
@@ -128,6 +130,7 @@ def animate(reference: np.ndarray, isaac: np.ndarray, dt: float, output: Path, f
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation
 
+    fps = 25
     radius, r = SYSTEM_CONFIG["disk"]["radius"], SYSTEM_CONFIG["disk"]["position_joint"]
     length = SYSTEM_CONFIG["rod"]["length"]
     time = dt * np.arange(1, len(reference) + 1)
@@ -170,7 +173,7 @@ def animate(reference: np.ndarray, isaac: np.ndarray, dt: float, output: Path, f
     fig.tight_layout()
 
     def draw(frame: int) -> None:
-        step = min(round(frame / fps / dt), len(reference) - 1)
+        step = min(round(frame / fps * speed / dt), len(reference) - 1)
         poses = [points(reference[step]), points(isaac[step])]
         for (spoke, rod, ghost), (hinge, tip), (other_hinge, other_tip) in zip(drawings, poses, poses[::-1]):
             spoke.set_data([0, hinge[0]], [0, hinge[1]])
@@ -180,7 +183,7 @@ def animate(reference: np.ndarray, isaac: np.ndarray, dt: float, output: Path, f
             cursor.set_xdata([time[step], time[step]])
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    FuncAnimation(fig, draw, frames=int(time[-1] * fps)).save(output, writer="pillow", fps=fps)
+    FuncAnimation(fig, draw, frames=int(time[-1] / speed * fps)).save(output, writer="pillow", fps=fps)
     plt.close(fig)
 
 
@@ -190,15 +193,24 @@ def main() -> None:
     parser.add_argument("--start", choices=list(START_STATES), default="swing", help="Start state.")
     parser.add_argument("--duration", type=float, default=3.0, help="Simulated time [s].")
     parser.add_argument("--dt", type=float, default=0.001, help="Time step [s].")
+    parser.add_argument(
+        "--friction",
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=("ALPHA", "BETA"),
+        help="Viscous friction of disk and rod bearing [Nms/rad]. Default: the system config.",
+    )
+    parser.add_argument("--speed", type=float, default=1.0, help="Playback speed of the animation; 1.0 is real time.")
     parser.add_argument("--output", type=Path, default=None, help="File to write. Default: outputs/compare_<start>.gif")
     args = parser.parse_args()
 
-    friction = (SYSTEM_CONFIG["disk"]["friction_alpha"], SYSTEM_CONFIG["rod"]["friction_beta"])
+    friction = args.friction or (SYSTEM_CONFIG["disk"]["friction_alpha"], SYSTEM_CONFIG["rod"]["friction_beta"])
     reference = simulate_reference(START_STATES[args.start], args.duration, args.dt, *friction)
     isaac = simulate_isaac(START_STATES[args.start], args.duration, args.dt, *friction)
 
     output = args.output or Path("outputs") / f"compare_{args.start}.gif"
-    animate(reference, isaac, args.dt, output)
+    animate(reference, isaac, args.dt, output, args.speed)
     print(f"Largest difference [alpha, beta]: {np.abs(isaac - reference).max(axis=0)} rad")
     print(f"Wrote {output.resolve()}")
 

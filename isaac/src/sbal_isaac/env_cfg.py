@@ -3,9 +3,10 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Environment configuration: scene, actions, observations, rewards, resets.
+"""The balancing task: scene, actions, observations, resets, rewards and terminations.
 
-Still the Cartpole example from the Isaac Lab template; replaced step by step.
+Angles follow documentation/dynamics.md: alpha is the disk angle, beta the rod
+angle relative to the disk, upright is alpha = beta = 0.
 """
 
 import math
@@ -22,167 +23,123 @@ from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.utils import configclass
 from isaaclab.visualizers import VisualizerCfg
-from isaaclab_assets.robots.cartpole import CARTPOLE_CFG
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
-from .mdp import joint_pos_target_l2
+from .mdp import joint_pos_sin_cos, tilted_beyond, upright
+from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
 
-##
-# Scene definition
-##
+TORQUE_MAX: float = SYSTEM_CONFIG["disk"]["torque_max"]
+"""Largest motor torque [Nm]."""
+
+# Which joints a term looks at. Joint order is always [disk, rod] = [alpha, beta].
+DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
+ROD = SceneEntityCfg("robot", joint_names=[ROD_JOINT], preserve_order=True)
+BOTH = SceneEntityCfg("robot", joint_names=[DISK_JOINT, ROD_JOINT], preserve_order=True)
 
 
 @configclass
 class DiskRodSceneCfg(InteractiveSceneCfg):
-    """Configuration for a cart-pole scene."""
+    """What is in the world: the robot and a light."""
 
-    # ground plane
-    ground = AssetBaseCfg(
-        prim_path="/World/ground",
-        spawn=sim_utils.GroundPlaneCfg(size=(100.0, 100.0)),
-    )
-
-    # robot
-    robot: ArticulationCfg = CARTPOLE_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-
-    # lights
-    dome_light = AssetBaseCfg(
+    robot: ArticulationCfg = DISK_ROD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+    light = AssetBaseCfg(
         prim_path="/World/DomeLight",
         spawn=sim_utils.DomeLightCfg(color=(0.9, 0.9, 0.9), intensity=500.0),
     )
 
 
-##
-# MDP settings
-##
-
-
 @configclass
 class ActionsCfg:
-    """Action specifications for the MDP."""
+    """What the policy controls: the motor torque on the disk."""
 
-    joint_effort = mdp.JointEffortActionCfg(asset_name="robot", joint_names=["slider_to_cart"], scale=100.0)
+    # policy output 1.0 means TORQUE_MAX; anything beyond is cut off
+    motor_torque = mdp.JointEffortActionCfg(
+        asset_name="robot",
+        joint_names=[DISK_JOINT],
+        scale=TORQUE_MAX,
+        clip={DISK_JOINT: (-TORQUE_MAX, TORQUE_MAX)},
+    )
 
 
 @configclass
 class ObservationsCfg:
-    """Observation specifications for the MDP."""
+    """What the policy sees."""
 
     @configclass
     class PolicyCfg(ObsGroup):
-        """Observations for policy group."""
+        """Six numbers, in this order."""
 
-        # observation terms (order preserved)
-        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel)
-        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel)
+        # [sin(alpha), sin(beta), cos(alpha), cos(beta)]
+        angles = ObsTerm(func=joint_pos_sin_cos, params={"asset_cfg": BOTH})
+        # [alpha_dot, beta_dot] in rad/s
+        velocities = ObsTerm(func=mdp.joint_vel, params={"asset_cfg": BOTH})
 
         def __post_init__(self) -> None:
-            self.enable_corruption = False
+            self.enable_corruption = False  # no observation noise yet
             self.concatenate_terms = True
 
-    # observation groups
     policy: PolicyCfg = PolicyCfg()
 
 
 @configclass
 class EventCfg:
-    """Configuration for events."""
+    """What happens at reset: start near upright, with a random push."""
 
-    # reset
-    reset_cart_position = EventTerm(
+    reset_disk = EventTerm(
         func=mdp.reset_joints_by_offset,
         mode="reset",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", joint_names=["slider_to_cart"]),
-            "position_range": (-1.0, 1.0),
-            "velocity_range": (-0.5, 0.5),
-        },
+        params={"asset_cfg": DISK, "position_range": (-0.3, 0.3), "velocity_range": (-0.5, 0.5)},
     )
-
-    reset_pole_position = EventTerm(
+    reset_rod = EventTerm(
         func=mdp.reset_joints_by_offset,
         mode="reset",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", joint_names=["cart_to_pole"]),
-            "position_range": (-0.25 * math.pi, 0.25 * math.pi),
-            "velocity_range": (-0.25 * math.pi, 0.25 * math.pi),
-        },
+        params={"asset_cfg": ROD, "position_range": (-0.3, 0.3), "velocity_range": (-0.5, 0.5)},
     )
 
 
 @configclass
 class RewardsCfg:
-    """Reward terms for the MDP."""
+    """What is good and what is bad. The weight sets how much each term counts."""
 
-    # (1) Constant running reward
-    alive = RewTerm(func=mdp.is_alive, weight=1.0)
-    # (2) Failure penalty
-    terminating = RewTerm(func=mdp.is_terminated, weight=-2.0)
-    # (3) Primary task: keep pole upright
-    pole_pos = RewTerm(
-        func=joint_pos_target_l2,
-        weight=-1.0,
-        params={"asset_cfg": SceneEntityCfg("robot", joint_names=["cart_to_pole"]), "target": 0.0},
-    )
-    # (4) Shaping tasks: lower cart velocity
-    cart_vel = RewTerm(
-        func=mdp.joint_vel_l1,
-        weight=-0.01,
-        params={"asset_cfg": SceneEntityCfg("robot", joint_names=["slider_to_cart"])},
-    )
-    # (5) Shaping tasks: lower pole angular velocity
-    pole_vel = RewTerm(
-        func=mdp.joint_vel_l1,
-        weight=-0.005,
-        params={"asset_cfg": SceneEntityCfg("robot", joint_names=["cart_to_pole"])},
-    )
+    # rod points up in the world: alpha + beta = 0
+    rod_upright = RewTerm(func=upright, weight=1.0, params={"asset_cfg": BOTH})
+    # hinge on top of the disk: alpha = 0. Only there the motor needs no torque to hold.
+    hinge_on_top = RewTerm(func=upright, weight=0.3, params={"asset_cfg": DISK})
+    # use little torque (the term sees the policy output, so 1.0 = TORQUE_MAX)
+    torque = RewTerm(func=mdp.action_l2, weight=-0.05)
+    # do not spin the disk fast
+    disk_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.001, params={"asset_cfg": DISK})
+    # the rod fell
+    fallen = RewTerm(func=mdp.is_terminated, weight=-2.0)
 
 
 @configclass
 class TerminationsCfg:
-    """Termination terms for the MDP."""
+    """When an episode ends."""
 
-    # (1) Time out
     time_out = DoneTerm(func=mdp.time_out, time_out=True)
-    # (2) Cart out of bounds
-    cart_out_of_bounds = DoneTerm(
-        func=mdp.joint_pos_out_of_manual_limit,
-        params={"asset_cfg": SceneEntityCfg("robot", joint_names=["slider_to_cart"]), "bounds": (-3.0, 3.0)},
-    )
-
-
-##
-# Environment configuration
-##
+    # the rod is below horizontal
+    rod_fallen = DoneTerm(func=tilted_beyond, params={"max_angle": 0.5 * math.pi, "asset_cfg": BOTH})
 
 
 @configclass
 class DiskRodEnvCfg(ManagerBasedRLEnvCfg):
-    """Configuration for the cart-pole environment."""
+    """Everything together, plus timing and physics."""
 
-    # Scene settings
-    scene: DiskRodSceneCfg = DiskRodSceneCfg(num_envs=4096, env_spacing=4.0)
-    # Basic settings
+    scene: DiskRodSceneCfg = DiskRodSceneCfg(num_envs=4096, env_spacing=1.0)
     observations: ObservationsCfg = ObservationsCfg()
     actions: ActionsCfg = ActionsCfg()
     events: EventCfg = EventCfg()
-    # MDP settings
     rewards: RewardsCfg = RewardsCfg()
     terminations: TerminationsCfg = TerminationsCfg()
 
-    # Post initialization
     def __post_init__(self) -> None:
-        """Post initialization."""
-        # general settings
-        self.decimation = 2
-        self.episode_length_s = 5
-        # visualizer camera settings
-        self.sim.default_visualizer_cfg = VisualizerCfg(eye=(8.0, 0.0, 5.0))
-        # simulation settings
-        self.sim.dt = 1 / 120
+        """Set timing, physics and the viewer camera."""
+        self.sim.dt = 0.001  # physics step [s]
+        self.decimation = 10  # the policy acts every 10 physics steps = 100 Hz
+        self.episode_length_s = 10.0
         self.sim.render_interval = self.decimation
-        self.sim.physics = NewtonCfg(
-            solver_cfg=MJWarpSolverCfg(njmax=5, nconmax=3, cone="pyramidal", impratio=1, integrator="implicitfast"),
-            num_substeps=1,
-            use_cuda_graph=True,
-        )
+        # Newton with the MJWarp solver. The limits are small because nothing collides.
+        self.sim.physics = NewtonCfg(solver_cfg=MJWarpSolverCfg(njmax=5, nconmax=3), num_substeps=1)
+        # look at the disk from the front (+X), as in the system figure
+        self.sim.default_visualizer_cfg = VisualizerCfg(eye=(1.5, 0.0, 0.5), lookat=(0.0, 0.0, 0.5))
