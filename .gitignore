@@ -138,6 +138,8 @@ pip-selfcheck.json
 *.wmv
 *.webm
 !max/data/*.mp4
+# Specifically include
+!animations/withFriction2.mp4
 
 ### Windows ###
 # Windows thumbnail cache files

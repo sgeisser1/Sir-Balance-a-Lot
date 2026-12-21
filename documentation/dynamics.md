@@ -5,9 +5,30 @@ Using the Langrangian method, we derive the equations we use for creating a phys
 
 ## System overview
 The figure depicts the system. 
+![System figure](../documentation/system.jpg)
 We have a disk which is actuated in its center. Attached at radius $r$ is a unactuated joint with a rigid rod. All rod attributes like length, mass and inertia are subscripted with $r$, e.g. $m_r$ as the mass of the rod. For the disk we use the subscript $d$.
 
 The generalized coordinates are given by $\mathbf{q}=(\alpha, \beta)$, where $\alpha$ is the angle of the disk and $\beta$ is the angle of the rod relative to the disk.
+
+### Conventions
+World frame: origin at the disk center, $x$ to the right, $y$ up (gravity along $-y$). Angles are positive counter-clockwise (CCW). Units are SI, angles in radians.
+
+| Symbol | Meaning | Zero reference | Sign |
+|---|---|---|---|
+| $\alpha$ | disk angle | hinge on the $+y$ axis (top of the disk) | CCW |
+| $\beta$ | rod angle **relative to the disk** | rod points radially outward, along the line from the disk center through the hinge | CCW |
+| $r$ | distance from disk center to hinge | | |
+| $L$ | rod length. The hinge is at one **end** of the rod, so the center of mass is $L/2$ from the hinge | | |
+| $Q_\alpha$ | motor torque on the disk | | CCW |
+| $Q_\beta$ | torque in the bearing (always $0$, no actuator) | | CCW |
+
+Positions follow from the angles, with $\theta = \alpha + \beta$:
+$$\text{hinge} = r\begin{bmatrix}-\sin\alpha \\ \cos\alpha\end{bmatrix}, \qquad \text{center of mass} = \text{hinge} + \frac{L}{2}\begin{bmatrix}-\sin\theta \\ \cos\theta\end{bmatrix}, \qquad \text{tip} = \text{hinge} + L\begin{bmatrix}-\sin\theta \\ \cos\theta\end{bmatrix}$$
+
+> **Warning:** $\beta$ is relative to the disk, not to the world. The absolute rod angle is $\theta = \alpha + \beta$, and the rod is upright when $\theta = 0$ (mod $2\pi$). Only with the hinge at the top ($\alpha = 0$) does this mean $\beta = 0$. Anything that measures the rod in the world frame (e.g. a camera) gives $\theta$, not $\beta$.
+
+The equations only use the angles through $\sin$ and $\cos$, so they are $2\pi$-periodic and need no angle wrapping.
+
 ## Derivation of EoM
 Using lagrangian formalism, we derive kinetic $T$ and potential $U$ energy of all bodies in the system and plug them into the following formula:
 

@@ -5,7 +5,7 @@ In a first step, we want to get a minimal set of the following to work;
 - Hardware control
 
 ## Documentation
-- [ ] Annotated image of system with variable definitions
+- [x] Annotated image of system with variable definitions
 
 ## Experiment repeatability
 - [ ] Research 'Hydra' for config management
