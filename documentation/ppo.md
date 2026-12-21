@@ -3,157 +3,171 @@
 Proximal Policy Optimization: the learning algorithm we use, as implemented in `rsl_rl`.
 Our settings are in [agent_cfg.py](../isaac/src/sbal_isaac/agent_cfg.py).
 
-## The idea
+## In three lines
 - Try actions, see which worked better than expected, make those more likely.
 - Change the policy only a little per update. Large jumps destroy what was learned.
 - "Proximal" means exactly that: stay close to the old policy.
 
-## Two networks
+## The loop
+![The PPO loop](images/ppo_loop.png)
+
+The numbers are the nine steps of the video.
+
 | Network | Input | Output | Job |
 |---|---|---|---|
 | **Actor** (the policy) | observation | which action to take | acts. Only this one runs on the real robot. |
-| **Critic** | observation | one number $V(s)$ | estimates the reward still to come from here. Only helps training. |
+| **Critic** | observation | one number $V(s)$ | estimates the reward still to come. Only helps training. |
 
-## Discrete and continuous actions
-| | Discrete (the video: left, right, up, down) | Continuous (ours: motor torque) |
+## Where states and actions are defined
+Not in the PPO settings. They belong to the task, in [env_cfg.py](../isaac/src/sbal_isaac/env_cfg.py).
+
+| What | Where | Ours |
 |---|---|---|
-| Actor output | one probability per action | the mean $\mu(s)$ of a normal distribution |
-| Spread | given by the probabilities | a standard deviation $\sigma$: one learned number per action, the same in every state |
+| Observation (what the actor sees) | `ObservationsCfg.PolicyCfg`, one `ObsTerm` per entry | $\sin\alpha, \cos\alpha, \dot\alpha, \sin\beta, \cos\beta, \dot\beta$ = 6 numbers |
+| Action (what the actor sets) | `ActionsCfg`, one term per actuator | motor torque = 1 number in $[-1, 1]$, times `TORQUE_MAX` = 0.2 Nm |
+| The functions behind the terms | [mdp.py](../isaac/src/sbal_isaac/mdp.py) or `isaaclab.envs.mdp` | `joint_pos_sin_cos`, `camera_rod_state`, `MotorTorqueAction` |
+| Reward | `RewardsCfg` | upright, hinge on top, torque, speed, fallen |
+
+The network sizes follow by themselves: 6 inputs, 1 output.
+The simulation knows the full state $[\alpha, \dot\alpha, \beta, \dot\beta]$. The actor only gets the observation, which may be noisy or delayed.
+
+## The policy: discrete and continuous
+![Discrete and continuous policy](images/ppo_policy.png)
+
+| | Discrete (the video) | Continuous (ours) |
+|---|---|---|
+| Actor output | one probability per action | the mean $\mu(s)$ |
+| Spread | given by the probabilities | $\sigma$: one learned number per action |
 | Pick an action | draw from the probabilities | draw $a \sim \mathcal{N}(\mu(s), \sigma^2)$ |
-| "Probability" of the action | $\pi(a \mid s)$ | density $\pi(a \mid s) = \frac{1}{\sigma\sqrt{2\pi}} \exp\left(-\frac{(a-\mu(s))^2}{2\sigma^2}\right)$ |
-| After training | take the most likely action | take $\mu(s)$, no noise |
+| $\pi(a \mid s)$ | probability | density $\frac{1}{\sigma\sqrt{2\pi}} \exp\left(-\frac{(a-\mu(s))^2}{2\sigma^2}\right)$ |
+| After training | most likely action | $\mu(s)$, no noise |
 
-Everything else in PPO is the same for both.
-$\sigma$ is the exploration: it starts at `init_std` and shrinks as the policy gets sure. The log prints it as *Mean action std*.
+**About $\sigma$ in `rsl_rl`:**
+- It is not an output of the network. It is one extra trainable number per action, so one number for us.
+- It is the same in every state. Only $\mu$ depends on the state.
+- It starts at `init_std` and is trained by the same loss as the actor. The log prints it as *Mean action std*.
+- It is the exploration. The entropy bonus pushes it up, the advantage pulls it down once the policy is sure.
+- Alternative: `HeteroscedasticGaussianDistributionCfg` lets the network output $\sigma(s)$ too. Not needed here.
 
-## One iteration, step by step
-The step numbers follow the video.
+## Formulas
+| Step | Name | Formula | Settings |
+|---|---|---|---|
+| 4 | Return | $R_t = r_t + \gamma r_{t+1} + \gamma^2 r_{t+2} + \dots$ | `gamma` |
+| 5 | Advantage | $A_t = R_t - V(s_t)$ | |
+| 5 | GAE (what `rsl_rl` uses) | $A_t = \delta_t + (\gamma\lambda)\delta_{t+1} + (\gamma\lambda)^2\delta_{t+2} + \dots$ with $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$ | `gamma`, `lam` |
+| 6 | Critic loss | $L^{V} = \big(V(s_t) - R_t\big)^2$ | `value_loss_coef` |
+| 7 | Ratio | $r_t = \dfrac{\pi_{new}(a_t \mid s_t)}{\pi_{old}(a_t \mid s_t)}$ | |
+| 7 | Clipped objective | $L^{CLIP} = \min\big(r_t A_t,\ \operatorname{clip}(r_t, 1-\varepsilon, 1+\varepsilon)\, A_t\big)$ | `clip_param` = $\varepsilon$ |
+| 7 | Entropy | $H = \ln\left(\sigma\sqrt{2\pi e}\right)$ | `entropy_coef` |
+| | Total, minimized | $L = -L^{CLIP} + c_V L^{V} - c_H H$ | |
 
-**1, 2. Create actor and critic.** Small networks with random weights.
+The letter $r_t$ is used twice: in steps 4 and 5 it is the **reward**, in step 7 it is the **ratio**.
 
-**3. Collect data.** Every copy of the task runs `num_steps_per_env` steps with the current policy.
-Stored per step: observation, action, its log-probability, reward, critic value.
-Ours: 4096 copies × 16 steps = 65 536 samples.
+## Example: return and advantage
+Four steps, $\gamma = 0.9$, then the episode ends. Work backwards: $R_t = r_t + \gamma R_{t+1}$.
 
-**4. Rewards to go.** How much reward followed after step $t$, with later rewards counting less:
+| $t$ | reward $r_t$ | return $R_t$ | critic said $V(s_t)$ | advantage $A_t = R_t - V$ | Meaning |
+|---|---|---|---|---|---|
+| 0 | 1 | $1 + 0.9 \cdot 1.9 = 2.71$ | 2.5 | $+0.21$ | better than expected: more likely |
+| 1 | 1 | $1 + 0.9 \cdot 1 = 1.9$ | 2.0 | $-0.10$ | slightly worse: a bit less likely |
+| 2 | 1 | $1 + 0.9 \cdot 0 = 1$ | 1.2 | $-0.20$ | worse: less likely |
+| 3 | 0 | $0$ | 0.5 | $-0.50$ | much worse: less likely |
 
-$$R_t = r_t + \gamma r_{t+1} + \gamma^2 r_{t+2} + \dots$$
+![Discount](images/ppo_gamma.png)
 
-**5. Advantage.** Was the action better or worse than the critic expected?
+$\lambda$ of GAE: $\lambda = 1$ gives $A_t = R_t - V(s_t)$ (trusts the measured rewards, noisy). $\lambda = 0$ gives $A_t = \delta_t$ (trusts the critic after one step, biased).
 
-$$A_t = R_t - V(s_t)$$
+## Example: the ratio
+Old policy: $\mu = 0.30$, $\sigma = 0.25$. The sampled action was $a = 0.05$.
 
-- $A_t > 0$: better than expected. Make this action more likely.
-- $A_t < 0$: worse than expected. Make it less likely.
+| | $\mu$ | density at $a = 0.05$ | ratio $r$ |
+|---|---|---|---|
+| old | 0.30 | 0.97 | 1 |
+| new, moved towards $a$ | 0.25 | 1.16 | $1.16 / 0.97 = 1.2$ |
+| new, moved away from $a$ | 0.35 | 0.78 | $0.78 / 0.97 = 0.8$ |
 
-`rsl_rl` uses a smoother version, *generalized advantage estimation* (GAE). With $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$:
-
-$$A_t = \delta_t + (\gamma\lambda)\,\delta_{t+1} + (\gamma\lambda)^2\,\delta_{t+2} + \dots$$
-
-$\lambda = 1$ gives the formula above (little bias, noisy). $\lambda = 0$ trusts the critic after one step (less noise, more bias).
-
-**6. Train the critic.** Move $V(s_t)$ towards the observed return:
-
-$$L^{V} = \big(V(s_t) - R_t\big)^2$$
-
-**7. Train the actor.** With the probability ratio
-
-$$r_t = \frac{\pi_{new}(a_t \mid s_t)}{\pi_{old}(a_t \mid s_t)}$$
-
-maximize the clipped objective ($\varepsilon$ = `clip_param` = 0.2):
-
-$$L^{CLIP} = \min\Big(r_t A_t,\ \operatorname{clip}(r_t,\ 1-\varepsilon,\ 1+\varepsilon)\, A_t\Big)$$
-
-$r_t = 1$ means "unchanged", $r_t = 1.2$ means "this action is now 20 % more likely".
-
-**8. Repeat 6 and 7** on the same data: `num_learning_epochs` passes, each split into `num_mini_batches` parts.
-
-**9. Repeat 3 to 8** with fresh data: `max_iterations` times.
+- $r$ is a quotient of two densities. Both are positive, so **$r$ is always positive**.
+- $r = 1$: unchanged. $r = 1.2$: the action is now 20 % more likely. $r = 0.8$: 20 % less likely.
+- Here a shift of $\mu$ by 0.05 (0.01 Nm) already reaches the edge of the allowed band.
 
 ## The clipped objective
-![Clipped objective](ppo_clip.png)
+![Clipped objective](images/ppo_clip.png)
 
-Left: $L$ over the ratio $r$. Right: the same, drawn over $r \cdot A$ as in the video.
+**The negative part.** $r$ is never negative. Only the product $r \cdot A$ is negative, and only because $A$ is.
+The clip acts on $r$ alone, before the multiplication:
 
-Read the left plot first. The grey band is the allowed change, $0.8 \le r \le 1.2$.
+$$\operatorname{clip}(r,\ 0.8,\ 1.2) \cdot A$$
 
-| | What we want | Inside the band | Moved in the right direction, past the band | Moved in the wrong direction |
-|---|---|---|---|---|
-| **Good action** ($A > 0$, green) | raise $r$ | $L = rA$, rises with $r$ | flat at $1.2A$: no extra gain | $L = rA$, keeps falling: full penalty |
-| **Bad action** ($A < 0$, red) | lower $r$ | $L = rA$, rises as $r$ drops | flat at $0.8A$: no extra gain | $L = rA$, keeps falling: full penalty |
+So for a bad action the limit is still there. The sign of $A$ only flips which side of the band is flat.
 
-Why: the $\min$ always takes the more pessimistic of the two values.
-- Flat means zero slope, so no push. The update stops rewarding a change once it is 20 % large.
-- A mistake is never capped. If an update made a bad action more likely, the full slope pushes it back.
+Insert numbers, $\varepsilon = 0.2$:
 
-**The negative half of the video's plot.** There $A = -1$, so the x-axis is $rA = -r$:
-- left of $-1.2$: $r > 1.2$, the bad action became more likely. $L = -r$ falls without limit. Not capped.
-- between $-1.2$ and $-0.8$: inside the band, $L = -r$.
-- between $-0.8$ and $0$: $r < 0.8$, the bad action already became 20 % less likely. $L$ stays at $-0.8$. Capped.
+| $A$ | $r$ | What happened | $r \cdot A$ | $\operatorname{clip}(r) \cdot A$ | $L$ = min | |
+|---|---|---|---|---|---|---|
+| $+1$ | 1.5 | good action got more likely: right direction, too far | $1.5$ | $1.2$ | $1.2$ | capped |
+| $+1$ | 0.5 | good action got less likely: wrong direction | $0.5$ | $0.8$ | $0.5$ | not capped |
+| $-1$ | 0.5 | bad action got less likely: right direction, too far | $-0.5$ | $-0.8$ | $-0.8$ | capped |
+| $-1$ | 1.5 | bad action got more likely: wrong direction | $-1.5$ | $-1.2$ | $-1.5$ | not capped |
 
-So the flat piece on the negative side is not "bad": it is the point where reducing a bad action stops paying off for this update.
+Row 3 is the flat piece on the negative side: $-0.8$ is smaller than $-0.5$, so the $\min$ picks the clipped value.
+
+- **Capped = flat = zero slope.** The update gets nothing for pushing further. That is the limit.
+- **Not capped = full slope.** A step in the wrong direction is always corrected with full force.
+- The $\min$ picks the more pessimistic value. Gain is limited, loss is not.
+
+In the video's plot the x-axis is $r \cdot A$. With $A = -1$ this is $-r$, so the left half is the mirrored $r$-axis:
+left of $-1.2$ means $r > 1.2$, between $-0.8$ and $0$ means $r < 0.8$.
 The video minimizes $-L^{CLIP}$, which is the same as maximizing $L^{CLIP}$.
 
-## The full loss
-`rsl_rl` minimizes
+## Learning rate schedule
+`rsl_rl` has no step, linear or cosine schedule as in supervised learning. It has two modes:
 
-$$L = -L^{CLIP} + c_V\, L^{V} - c_H\, H$$
+| `schedule` | What it does |
+|---|---|
+| `"adaptive"` (ours) | measures after each mini-batch how much the policy changed (KL divergence) and adjusts |
+| `"fixed"` | keeps `learning_rate` constant |
 
-$H$ is the entropy of the action distribution, for a normal distribution $H = \ln\left(\sigma\sqrt{2\pi e}\right)$.
-The term rewards a large $\sigma$ and so keeps the policy exploring.
+The adaptive rule, with `desired_kl` = 0.01:
+
+| Measured KL | Meaning | Learning rate |
+|---|---|---|
+| above $2 \cdot$ `desired_kl` = 0.02 | policy changed too much | divide by 1.5 (not below 1e-5) |
+| below `desired_kl` $/\,2$ = 0.005 | policy barely changed | multiply by 1.5 (not above 1e-2) |
+| in between | fine | keep |
+
+Why not a fixed decay: in RL the data changes with the policy, so there is no fixed plan for when small steps are right.
+`learning_rate` is therefore only the start value. Steer with `desired_kl` instead.
 
 ## Settings
-All in [agent_cfg.py](../isaac/src/sbal_isaac/agent_cfg.py). "Ours" is the current value.
+All in [agent_cfg.py](../isaac/src/sbal_isaac/agent_cfg.py), with a comment on each.
 
-### Networks
-| Setting | Ours | Meaning | Try |
-|---|---|---|---|
-| `actor.hidden_dims` | `[32, 32]` | layers and neurons of the actor | `[64, 64]`, `[128, 128]` if it cannot learn the task |
-| `critic.hidden_dims` | `[32, 32]` | same for the critic. May be larger than the actor. | `[128, 128]` |
-| `activation` | `elu` | nonlinearity between layers | `tanh`, `relu` |
-| `obs_normalization` | `False` | scale observations by their running mean and spread | `True` when observations have very different sizes, as ours do (sine and cosine up to 1, speeds of 10 rad/s and more) |
-
-### Exploration
-| Setting | Ours | Meaning | Try |
-|---|---|---|---|
-| `init_std` | 1.0 | $\sigma$ at the start, in action units. 1.0 = the full torque range. | 0.5 for calmer first tries |
-| `entropy_coef` | 0.005 | $c_H$: how strongly a large $\sigma$ is rewarded | 0 to 0.01. Higher explores longer; too high never settles. |
-
-### Size of an update
-| Setting | Ours | Meaning | Try |
-|---|---|---|---|
-| `learning_rate` | 1e-3 | step size of the optimizer | 3e-4 if training is unstable |
-| `schedule` | `adaptive` | adapts the learning rate so that the policy changes by `desired_kl` per update | `fixed` |
-| `desired_kl` | 0.01 | target change per update (KL divergence between old and new policy) | 0.005 calmer, 0.02 faster |
-| `clip_param` | 0.2 | $\varepsilon$ in $L^{CLIP}$ | 0.1 to 0.3 |
-| `max_grad_norm` | 1.0 | upper limit for the gradient size | rarely changed |
-
-### Data
-| Setting | Ours | Meaning | Try |
-|---|---|---|---|
-| `num_envs` (task) | 4096 | copies running in parallel | fewer if GPU memory is short |
-| `num_steps_per_env` | 16 | steps per copy before an update. With 10 ms steps: 0.16 s. | 24 to 64: sees more of what follows an action |
-| `num_learning_epochs` | 5 | passes over the data per iteration | 3 to 8 |
-| `num_mini_batches` | 4 | parts the data is split into per pass | 4 to 8 |
-| `max_iterations` | 300 | length of the training | more, as long as the curve still rises |
-
-### Looking ahead
-| Setting | Ours | Meaning | Try |
-|---|---|---|---|
-| `gamma` | 0.99 | $\gamma$: how much later rewards count. Horizon about $1/(1-\gamma)$ = 100 steps = 1 s. | 0.995 to look 2 s ahead |
-| `lam` | 0.95 | $\lambda$ of GAE | 0.9 to 0.98 |
-
-### Critic
-| Setting | Ours | Meaning |
-|---|---|---|
-| `value_loss_coef` | 1.0 | $c_V$: weight of the critic loss |
-| `use_clipped_value_loss` | `True` | limits the change of $V$ per update, like the clip for the actor |
+| Group | Setting | Ours | More / higher means | Try |
+|---|---|---|---|---|
+| Networks | `actor.hidden_dims` | `[32, 32]` | can learn harder tasks, slower | `[64, 64]` |
+| | `critic.hidden_dims` | `[32, 32]` | same. May be larger than the actor. | `[128, 128]` |
+| | `activation` | `elu` | | `tanh`, `relu` |
+| | `obs_normalization` | `False` | `True` scales observations to a similar size | `True` |
+| Exploration | `init_std` | 1.0 | more random actions at the start | 0.5 |
+| | `entropy_coef` | 0.005 | explores longer; too high never settles | 0 to 0.01 |
+| Update size | `desired_kl` | 0.01 | faster, less stable | 0.005, 0.02 |
+| | `learning_rate` | 1e-3 | start value only (adaptive) | 3e-4 |
+| | `clip_param` | 0.2 | wider allowed band | 0.1 to 0.3 |
+| | `max_grad_norm` | 1.0 | weaker protection against huge steps | rarely changed |
+| Data | `num_envs` (task) | 4096 | more data per iteration | fewer if memory is short |
+| | `num_steps_per_env` | 16 | sees more of what follows an action | 24 to 64 |
+| | `num_learning_epochs` | 5 | uses the data harder | 3 to 8 |
+| | `num_mini_batches` | 4 | more, smaller gradient steps | 4 to 8 |
+| | `max_iterations` | 300 | longer training | more while the curve rises |
+| Looking ahead | `gamma` | 0.99 | looks further ahead | 0.995 |
+| | `lam` | 0.95 | trusts rewards more, the critic less | 0.9 to 0.98 |
+| Critic | `value_loss_coef` | 1.0 | critic loss weighs more | |
+| | `use_clipped_value_loss` | `True` | limits the change of $V$ per update | |
 
 ## What to change first
 1. One setting at a time, and the same `seed` to compare.
 2. Rewards and observations in [env_cfg.py](../isaac/src/sbal_isaac/env_cfg.py) usually matter more than PPO settings.
 3. Then: `obs_normalization`, network size, `num_steps_per_env`, `gamma`.
-4. Learning rate and clip only if training is unstable.
+4. `desired_kl` and clip only if training is unstable.
 
 For one run, without editing the file (see [hydra.md](hydra.md)):
 
@@ -165,7 +179,7 @@ uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod \
 ## Reading the log
 | Sign | Likely cause |
 |---|---|
-| Episode length rises, then collapses, again and again | updates too large: lower `learning_rate` or `desired_kl` |
+| Episode length rises, then collapses, again and again | updates too large: lower `desired_kl` |
 | *Mean action std* shrinks fast, result stays poor | stopped exploring too early: raise `entropy_coef` |
 | *Mean action std* never shrinks | `entropy_coef` too high, or the reward does not tell good from bad |
 | Value loss stays high | critic too small, or rewards of very different sizes |
