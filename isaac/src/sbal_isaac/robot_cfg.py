@@ -1,7 +1,7 @@
 """The disk-rod robot: URDF model plus everything the URDF does not know.
 
-Geometry, mass and inertia come from ``assets/disk_rod.urdf``. Friction and
-the motor's torque limit are set here, with values from the system config.
+Geometry, mass and inertia come from ``assets/disk_rod.urdf``. Joint friction
+and the motor's rotor inertia are set here, with values from the system config.
 """
 
 from pathlib import Path
@@ -47,12 +47,15 @@ DISK_ROD_CFG = ArticulationCfg(
             stiffness=0.0,
             damping=0.0,
             viscous_friction=SYSTEM_CONFIG["disk"]["friction_alpha"],
+            friction=SYSTEM_CONFIG["disk"]["friction_coulomb_alpha"],
+            armature=SYSTEM_CONFIG["disk"]["rotor_inertia"],
         ),
         "bearing": ImplicitActuatorCfg(
             joint_names_expr=[ROD_JOINT],
             stiffness=0.0,
             damping=0.0,
             viscous_friction=SYSTEM_CONFIG["rod"]["friction_beta"],
+            friction=SYSTEM_CONFIG["rod"]["friction_coulomb_beta"],
         ),
     },
 )

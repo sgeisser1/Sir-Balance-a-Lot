@@ -6,7 +6,10 @@
 """The balancing task: scene, actions, observations, resets, rewards and terminations.
 
 Angles follow documentation/dynamics.md: alpha is the disk angle, beta the rod
-angle relative to the disk, upright is alpha = beta = 0.
+angle relative to the disk, theta = alpha + beta the rod angle in the world.
+Upright is alpha = beta = 0.
+
+All randomization ranges are in one block right below the imports.
 """
 
 import math
@@ -22,14 +25,36 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.utils import configclass
+from isaaclab.utils.noise import GaussianNoiseCfg
 from isaaclab.visualizers import VisualizerCfg
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
-from .mdp import joint_pos_sin_cos, tilted_beyond, upright
+from .mdp import MotorTorqueActionCfg, camera_rod_state, joint_pos_sin_cos, tilted_beyond, upright
 from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
 
 TORQUE_MAX: float = SYSTEM_CONFIG["disk"]["torque_max"]
 """Largest motor torque [Nm]."""
+
+# ----------------------------------------------------------------------------
+# Randomization: change the ranges here. Everything is switched off for now;
+# the comment on each line gives a first value to try.
+# "x" ranges multiply the value from the system config; (1.0, 1.0) means exact.
+# ----------------------------------------------------------------------------
+# Physics, drawn once per environment when the simulation starts
+ROD_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The rod's inertia follows its mass.
+DISK_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The disk's inertia follows its mass.
+FRICTION_RANGE = (1.0, 1.0)  # x; try (0.3, 3.0). Viscous and Coulomb friction of both bearings.
+ROTOR_INERTIA_RANGE = (1.0, 1.0)  # x; try (0.5, 2.0)
+# Motor, drawn at every reset
+TORQUE_GAIN_RANGE = (1.0, 1.0)  # x; try (0.9, 1.1). Real torque / commanded torque.
+COGGING_RANGE = (0.0, 0.0)  # x; try (0.5, 1.5). Cogging torque amplitude; 0 means no cogging.
+# Disk encoder
+ENCODER_SPEED_NOISE = 0.0  # [rad/s] standard deviation; try 0.1
+# Camera measuring the rod angle beta
+CAMERA_ANGLE_OFFSET_RANGE = (0.0, 0.0)  # [rad] fixed per episode; try (-0.02, 0.02), about +-1 deg
+CAMERA_ANGLE_NOISE = 0.0  # [rad] standard deviation; try 0.01, about 0.6 deg
+CAMERA_SPEED_NOISE = 0.0  # [rad/s] standard deviation; try 0.3
+CAMERA_DELAY_STEPS = (0, 0)  # in policy steps of 10 ms, fixed per episode; try (2, 6) = 20 to 60 ms
 
 # Which joints a term looks at. Joint order is always [disk, rod] = [alpha, beta].
 DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
@@ -52,30 +77,48 @@ class DiskRodSceneCfg(InteractiveSceneCfg):
 class ActionsCfg:
     """What the policy controls: the motor torque on the disk."""
 
-    # policy output 1.0 means TORQUE_MAX; anything beyond is cut off
-    motor_torque = mdp.JointEffortActionCfg(
+    # policy output 1.0 means TORQUE_MAX; anything beyond is cut off.
+    # The motor then adds its gain error and cogging torque.
+    motor_torque = MotorTorqueActionCfg(
         asset_name="robot",
         joint_names=[DISK_JOINT],
         scale=TORQUE_MAX,
         clip={DISK_JOINT: (-TORQUE_MAX, TORQUE_MAX)},
+        gain_range=TORQUE_GAIN_RANGE,
+        cogging_amplitude_range=tuple(x * SYSTEM_CONFIG["disk"]["cogging_torque"] for x in COGGING_RANGE),
+        cogging_periods=SYSTEM_CONFIG["disk"]["cogging_periods"],
     )
 
 
 @configclass
 class ObservationsCfg:
-    """What the policy sees."""
+    """What the policy sees: only what the real sensors deliver."""
 
     @configclass
     class PolicyCfg(ObsGroup):
         """Six numbers, in this order."""
 
-        # [sin(alpha), sin(beta), cos(alpha), cos(beta)]
-        angles = ObsTerm(func=joint_pos_sin_cos, params={"asset_cfg": BOTH})
-        # [alpha_dot, beta_dot] in rad/s
-        velocities = ObsTerm(func=mdp.joint_vel, params={"asset_cfg": BOTH})
+        # encoder: [sin(alpha), cos(alpha)]
+        disk_angle = ObsTerm(func=joint_pos_sin_cos, params={"asset_cfg": DISK})
+        # encoder: alpha_dot [rad/s]
+        disk_speed = ObsTerm(
+            func=mdp.joint_vel, params={"asset_cfg": DISK}, noise=GaussianNoiseCfg(std=ENCODER_SPEED_NOISE)
+        )
+        # camera: [sin(beta), cos(beta), beta_dot], with offset, noise and delay
+        rod_camera = ObsTerm(
+            func=camera_rod_state,
+            params={
+                "asset_cfg": ROD,
+                "angle_offset_range": CAMERA_ANGLE_OFFSET_RANGE,
+                "angle_noise_std": CAMERA_ANGLE_NOISE,
+                "speed_noise_std": CAMERA_SPEED_NOISE,
+            },
+            delay_min_lag=CAMERA_DELAY_STEPS[0],
+            delay_max_lag=CAMERA_DELAY_STEPS[1],
+        )
 
         def __post_init__(self) -> None:
-            self.enable_corruption = False  # no observation noise yet
+            self.enable_corruption = True  # switch the noise on
             self.concatenate_terms = True
 
     policy: PolicyCfg = PolicyCfg()
@@ -83,8 +126,51 @@ class ObservationsCfg:
 
 @configclass
 class EventCfg:
-    """What happens at reset: start near upright, with a random push."""
+    """What is drawn at random: the physics at start, the start state at every reset."""
 
+    rod_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="rod"),
+            "mass_distribution_params": ROD_MASS_RANGE,
+            "operation": "scale",
+            "recompute_inertia": True,
+        },
+    )
+    disk_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="disk"),
+            "mass_distribution_params": DISK_MASS_RANGE,
+            "operation": "scale",
+            "recompute_inertia": True,
+        },
+    )
+    # log_uniform: a factor of 3 up is as likely as a factor of 3 down
+    friction = EventTerm(
+        func=mdp.randomize_joint_parameters,
+        mode="startup",
+        params={
+            "asset_cfg": BOTH,
+            "friction_distribution_params": FRICTION_RANGE,
+            "operation": "scale",
+            "distribution": "log_uniform",
+        },
+    )
+    rotor_inertia = EventTerm(
+        func=mdp.randomize_joint_parameters,
+        mode="startup",
+        params={
+            "asset_cfg": DISK,
+            "armature_distribution_params": ROTOR_INERTIA_RANGE,
+            "operation": "scale",
+            "distribution": "log_uniform",
+        },
+    )
+
+    # start near upright, with a random push
     reset_disk = EventTerm(
         func=mdp.reset_joints_by_offset,
         mode="reset",

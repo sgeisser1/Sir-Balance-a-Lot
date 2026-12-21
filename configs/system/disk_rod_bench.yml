@@ -1,5 +1,5 @@
 # Bench-sized disk and rod system, dimensions from research/hardware.md section 4.
-# Friction values are placeholders until measured.
+# Friction, rotor inertia and cogging are placeholders until measured.
 simulation:
   dt: 0.01
   duration: 10.0
@@ -18,10 +18,15 @@ disk:
   radius: 0.1 # m
   position_joint: 0.1 # m (radial distance from center to joint where rod is attached)
   friction_alpha: 0.0001 # Viscous friction of the disk bearing, Nms/rad
+  friction_coulomb_alpha: 0.002 # Coulomb friction of motor and disk bearing, Nm
   torque_max: 0.2 # Nm, largest motor torque in either direction
+  rotor_inertia: 0.00005 # kg*m^2, inertia of the motor rotor, added to the disk
+  cogging_torque: 0.01 # Nm, amplitude of the motor's cogging torque
+  cogging_periods: 264 # cogging bumps per turn; count them by hand on the real motor
 
 rod:
   mass: 0.05 # kg
   length: 0.2 # m
   position_joint: 0.0 # m (hinge at the end of the rod)
   friction_beta: 0.00001 # Viscous friction of the rod bearing, Nms/rad
+  friction_coulomb_beta: 0.0002 # Coulomb friction of the rod bearing, Nm

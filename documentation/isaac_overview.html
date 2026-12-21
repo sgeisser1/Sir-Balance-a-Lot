@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sir Balance-a-Lot: how the Isaac Lab simulation fits together</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1c2330; --soft: #5b6676; --line: #d9dee6;
+    --cfg: #e8f1ff; --cfg-b: #3b7ddd;      /* numbers and descriptions */
+    --code: #eaf7ee; --code-b: #2f9e5b;    /* our code */
+    --lab: #fff3e0; --lab-b: #e08a1e;      /* Isaac Lab and Newton */
+    --out: #f3eafd; --out-b: #8a56c9;      /* results */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181f; --card: #1c222c; --ink: #e6eaf0; --soft: #9aa5b5; --line: #323b49;
+      --cfg: #1b2c47; --code: #173323; --lab: #3a2c14; --out: #2c2140;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 30px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 44px 0 6px; }
+  p { margin: 6px 0 14px; }
+  .lead { color: var(--soft); margin-bottom: 20px; }
+  code { font: 13.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+         background: rgba(127,127,127,.15); padding: 1px 5px; border-radius: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+
+  /* legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; color: var(--soft); margin: 10px 0 0; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 2px solid; }
+
+  /* boxes */
+  .box { border: 2px solid; border-radius: 10px; padding: 9px 12px; min-width: 0; }
+  .box b { display: block; font-size: 15px; }
+  .box span { display: block; font-size: 13.5px; color: var(--soft); }
+  .cfg { background: var(--cfg); border-color: var(--cfg-b); }
+  .code { background: var(--code); border-color: var(--code-b); }
+  .lab { background: var(--lab); border-color: var(--lab-b); }
+  .out { background: var(--out); border-color: var(--out-b); }
+
+  /* pipeline */
+  .flow { display: grid; grid-template-columns: 1fr 28px 1fr 28px 1fr 28px 1fr; align-items: stretch; gap: 0; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--soft); font-size: 20px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .caption { font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--soft); margin-bottom: 6px; }
+  @media (max-width: 760px) {
+    .flow { grid-template-columns: 1fr; }
+    .arrow { transform: rotate(90deg); padding: 4px 0; }
+  }
+
+  /* loop */
+  .loop { display: grid; gap: 0; }
+  .step { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .step:first-child { border-top: 0; }
+  .num { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--bg);
+         display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+  .step h3 { margin: 2px 0 2px; font-size: 16px; }
+  .step p { margin: 0; font-size: 14.5px; color: var(--soft); }
+  .where { font-size: 13.5px; }
+  .where .box { padding: 6px 10px; }
+  .repeat { margin: 12px 0 0; padding: 10px 14px; border-left: 4px solid var(--lab-b); background: var(--lab); border-radius: 6px; font-size: 14.5px; }
+  @media (max-width: 760px) { .step { grid-template-columns: 34px 1fr; } .where { grid-column: 2; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { border-top: 0; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1.5px solid; white-space: nowrap; }
+  .tag.code { border-color: var(--code-b); } .tag.lab { border-color: var(--lab-b); }
+  img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+  .two { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  pre { margin: 0; overflow-x: auto; font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre i { color: var(--soft); font-style: normal; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>How the Isaac Lab simulation fits together</h1>
+<p class="lead">Everything in <code>isaac/</code> on one page: which file defines what, and what happens while the simulation runs.
+For the tools themselves see <a href="isaaclab_newton.md">isaaclab_newton.md</a>.</p>
+
+<div class="legend">
+  <span><i class="dot cfg"></i>numbers and descriptions</span>
+  <span><i class="dot code"></i>our code</span>
+  <span><i class="dot lab"></i>Isaac Lab and Newton</span>
+  <span><i class="dot out"></i>results</span>
+</div>
+
+<h2>1. From numbers to a trained policy</h2>
+<p>Read from left to right. Each box is one file; an arrow means "is read by".</p>
+<div class="card">
+  <div class="flow">
+    <div>
+      <div class="caption">The system</div>
+      <div class="stack">
+        <div class="box cfg"><b>disk_rod_bench.yml</b><span>masses, lengths, friction, torque limit, cogging</span></div>
+        <div class="box code"><b>make_urdf.py</b><span>writes the URDF from the config</span></div>
+        <div class="box cfg"><b>assets/disk_rod.urdf</b><span>bodies and joints: geometry, mass, inertia</span></div>
+      </div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div>
+      <div class="caption">The robot</div>
+      <div class="stack">
+        <div class="box code"><b>robot_cfg.py</b><span>loads the URDF, adds friction and rotor inertia</span></div>
+      </div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div>
+      <div class="caption">The task</div>
+      <div class="stack">
+        <div class="box code"><b>env_cfg.py</b><span>what the policy controls, sees and is rewarded for; all randomization ranges (off by default)</span></div>
+        <div class="box code"><b>mdp.py</b><span>our own building blocks used by env_cfg.py</span></div>
+        <div class="box code"><b>__init__.py</b><span>gives the task its name <code>Sbal-Disk-Rod</code></span></div>
+      </div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div>
+      <div class="caption">The training</div>
+      <div class="stack">
+        <div class="box code"><b>agent_cfg.py</b><span>PPO settings: network size, learning rate</span></div>
+        <div class="box lab"><b>isaaclab train</b><span>runs 4096 copies in Newton and trains with rsl_rl</span></div>
+        <div class="box out"><b>logs/</b><span>the trained policy and the settings used</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>2. What happens in one step</h2>
+<p>The policy acts 100 times per second. Between two decisions the physics advances 10 times by 1 ms.
+All 4096 copies do this at the same time, each with its own random start.</p>
+<div class="card">
+  <div class="loop">
+    <div class="step">
+      <div class="num">1</div>
+      <div><h3>The policy decides</h3><p>A small neural network turns 6 observed numbers into 1 number, the action.</p></div>
+      <div class="where"><div class="box code"><b>agent_cfg.py</b><span>the network and how it learns</span></div></div>
+    </div>
+    <div class="step">
+      <div class="num">2</div>
+      <div><h3>The action becomes a motor torque</h3><p>Action 1.0 means 0.2 Nm. Larger values are cut off. The motor.s gain error and cogging torque can be switched on.</p></div>
+      <div class="where"><div class="box code"><b>env_cfg.py</b> <span><code>ActionsCfg</code>, built on <code>MotorTorqueAction</code> in mdp.py</span></div></div>
+    </div>
+    <div class="step">
+      <div class="num">3</div>
+      <div><h3>The physics moves the bodies</h3><p>Newton computes how disk and rod move under torque, gravity and friction. 10 steps of 1 ms.</p></div>
+      <div class="where"><div class="box lab"><b>Newton, MJWarp solver</b><span>time step and solver are set at the bottom of env_cfg.py</span></div></div>
+    </div>
+    <div class="step">
+      <div class="num">4</div>
+      <div><h3>The sensors measure</h3><p>Encoder: disk angle and speed, almost exact. Camera: rod angle and speed. Offset, noise and delay can be switched on.</p></div>
+      <div class="where"><div class="box code"><b>env_cfg.py</b> <span><code>ObservationsCfg</code>, built on <code>camera_rod_state</code> and <code>joint_pos_sin_cos</code> in mdp.py</span></div></div>
+    </div>
+    <div class="step">
+      <div class="num">5</div>
+      <div><h3>The step is scored</h3><p>Reward for an upright rod, a hinge on top and little torque. Used only for learning; the real robot has no reward.</p></div>
+      <div class="where"><div class="box code"><b>env_cfg.py</b> <span><code>RewardsCfg</code>, built on <code>upright</code> in mdp.py</span></div></div>
+    </div>
+    <div class="step">
+      <div class="num">6</div>
+      <div><h3>Fallen or time up? Then start again</h3><p>The episode ends after 10 s or when the rod drops below horizontal. That copy restarts near upright, with new motor and camera errors.</p></div>
+      <div class="where"><div class="box code"><b>env_cfg.py</b> <span><code>TerminationsCfg</code> and <code>EventCfg</code></span></div></div>
+    </div>
+  </div>
+  <div class="repeat">Back to 1. After 16 such steps in all copies, PPO updates the network once. That is one "iteration" in the training log.</div>
+</div>
+
+<h2>3. The blocks of env_cfg.py</h2>
+<p>The file is a list of blocks. Each block answers one question, and each line in a block names a function and its settings.
+The function either ships with Isaac Lab or is ours.</p>
+<div class="card">
+  <table>
+    <tr><th>Block</th><th>Question</th><th>Lines in it</th><th>Function from</th></tr>
+    <tr><td><code>DiskRodSceneCfg</code></td><td>What is in the world?</td><td>robot, light</td><td><span class="tag code">robot_cfg.py</span></td></tr>
+    <tr><td><code>ActionsCfg</code></td><td>What does the policy control?</td><td>motor_torque</td><td><span class="tag code">mdp.py</span></td></tr>
+    <tr><td rowspan="2"><code>ObservationsCfg</code></td><td rowspan="2">What does the policy see?</td><td>disk_angle, rod_camera</td><td><span class="tag code">mdp.py</span></td></tr>
+    <tr><td>disk_speed</td><td><span class="tag lab">Isaac Lab</span></td></tr>
+    <tr><td><code>EventCfg</code></td><td>What is drawn at random?</td><td>rod_mass, disk_mass, friction, rotor_inertia, reset_disk, reset_rod</td><td><span class="tag lab">Isaac Lab</span></td></tr>
+    <tr><td rowspan="2"><code>RewardsCfg</code></td><td rowspan="2">What is good, what is bad?</td><td>rod_upright, hinge_on_top</td><td><span class="tag code">mdp.py</span></td></tr>
+    <tr><td>torque, disk_speed, fallen</td><td><span class="tag lab">Isaac Lab</span></td></tr>
+    <tr><td rowspan="2"><code>TerminationsCfg</code></td><td rowspan="2">When does an episode end?</td><td>rod_fallen</td><td><span class="tag code">mdp.py</span></td></tr>
+    <tr><td>time_out</td><td><span class="tag lab">Isaac Lab</span></td></tr>
+    <tr><td><code>DiskRodEnvCfg</code></td><td>How do the blocks and the timing fit together?</td><td>all blocks, time step, solver, camera of the viewer</td><td></td></tr>
+  </table>
+</div>
+<p style="margin-top:14px">"MDP" (Markov decision process) is the textbook name for action, observation, reward and reset together.
+That is why the file with these functions is called <code>mdp.py</code>.</p>
+
+<h2>4. The angles</h2>
+<div class="two">
+  <img src="system.jpg" alt="Disk with rod, angles alpha and beta">
+  <div class="card">
+    <table>
+      <tr><th>Symbol</th><th>Meaning</th><th>In the code</th></tr>
+      <tr><td>&alpha;</td><td>disk angle, zero with the hinge on top</td><td>joint <code>base_to_disk</code></td></tr>
+      <tr><td>&beta;</td><td>rod angle relative to the disk, zero pointing outward</td><td>joint <code>disk_to_rod</code></td></tr>
+      <tr><td>&alpha; + &beta;</td><td>rod angle in the world, zero pointing up</td><td>the sum of both</td></tr>
+    </table>
+    <p style="margin:12px 0 0;font-size:14.5px">Both are positive counter-clockwise. Upright is &alpha; = &beta; = 0.
+    The policy never sees an angle directly, only its sine and cosine, so nothing jumps after a full turn.
+    Details: <a href="dynamics.md">dynamics.md</a>.</p>
+  </div>
+</div>
+
+<h2>5. I want to change &hellip;</h2>
+<div class="card">
+  <table>
+    <tr><th>What</th><th>Where</th></tr>
+    <tr><td>a mass, a length, friction, the torque limit, cogging</td><td><code>configs/system/disk_rod_bench.yml</code>, then <code>uv run python -m sbal_isaac.make_urdf</code> if a mass or length changed</td></tr>
+    <tr><td>how much something is randomized</td><td>the block of ranges at the top of <code>env_cfg.py</code></td></tr>
+    <tr><td>what the policy sees</td><td><code>ObservationsCfg</code> in <code>env_cfg.py</code></td></tr>
+    <tr><td>what counts as good</td><td>the weights in <code>RewardsCfg</code> in <code>env_cfg.py</code></td></tr>
+    <tr><td>where the rod starts</td><td><code>reset_disk</code> and <code>reset_rod</code> in <code>EventCfg</code></td></tr>
+    <tr><td>time step or control rate</td><td><code>sim.dt</code> and <code>decimation</code> at the bottom of <code>env_cfg.py</code></td></tr>
+    <tr><td>network size or learning rate</td><td><code>agent_cfg.py</code></td></tr>
+    <tr><td>a new kind of observation or reward</td><td>write the function in <code>mdp.py</code>, add one line in <code>env_cfg.py</code></td></tr>
+    <tr><td>the shape of the robot (later: FreeCAD)</td><td>replace <code>assets/disk_rod.urdf</code>; keep link names, joint names and axes</td></tr>
+    <tr><td>one value for a single run only</td><td>on the command line, see <a href="hydra.md">hydra.md</a></td></tr>
+  </table>
+</div>
+
+<h2>6. How we know the model is right</h2>
+<div class="card">
+  <div class="flow" style="grid-template-columns: 1fr 28px 1fr 28px 1fr;">
+    <div class="stack">
+      <div class="box lab"><b>Newton</b><span>simulates our URDF</span></div>
+      <div class="box code"><b>src/sir_balance_a_lot</b><span>the home-made simulation: solves the equations of dynamics.md</span></div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="stack">
+      <div class="box code"><b>compare.py</b><span>runs both with the same start and no motor torque</span></div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="stack">
+      <div class="box out"><b>tests/test_dynamics.py</b><span>angles agree within 0.005 rad over 2 s</span></div>
+      <div class="box out"><b>outputs/compare_*.gif</b><span>both drawn side by side</span></div>
+    </div>
+  </div>
+</div>
+
+<h2>7. Commands</h2>
+<div class="card">
+<pre>cd isaac
+uv run isaaclab zero_agent --task Sbal-Disk-Rod --num_envs 16 --viz newton_gl   <i># watch: no torque</i>
+uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod                  <i># train</i>
+uv run isaaclab play --rl_library rsl_rl --task Sbal-Disk-Rod --checkpoint latest --num_envs 16 --viz newton_gl
+uv run python -m sbal_isaac.compare                                             <i># animation against the equations</i>
+uv run pytest                                                                   <i># all tests</i></pre>
+</div>
+
+</main>
+</body>
+</html>

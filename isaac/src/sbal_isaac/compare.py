@@ -84,8 +84,11 @@ def simulate_isaac(
     from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
     robot_cfg = DISK_ROD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+    # the equations of motion only know viscous friction: switch off everything else
     robot_cfg.actuators["motor"].viscous_friction = friction_alpha
     robot_cfg.actuators["bearing"].viscous_friction = friction_beta
+    robot_cfg.actuators["motor"].friction = robot_cfg.actuators["bearing"].friction = 0.0
+    robot_cfg.actuators["motor"].armature = 0.0
 
     @configclass
     class SceneCfg(InteractiveSceneCfg):

@@ -1,53 +1,115 @@
-"""Test the balancing environment: observations, torque direction and torque limit."""
+"""Test the balancing environment: observations, motor torque and randomization."""
 
 import gymnasium as gym
 import pytest
 import torch
 
 import sbal_isaac  # noqa: F401  (registers the task)
-from sbal_isaac.env_cfg import DiskRodEnvCfg
+from sbal_isaac import env_cfg
+from sbal_isaac.robot_cfg import SYSTEM_CONFIG
 
 NUM_ENVS = 8
+DISK, ROD = 0, 1  # joint order
+# Randomization used in these tests. It is switched on here, whatever env_cfg.py has as default.
+ROD_MASS_RANGE = (0.8, 1.2)
+FRICTION_RANGE = (0.3, 3.0)
+TORQUE_GAIN_RANGE = (0.9, 1.1)
+COGGING_AMPLITUDE_RANGE = (0.005, 0.015)  # [Nm]
+CAMERA_DELAY_STEPS = (2, 6)
 
 
 @pytest.fixture(scope="module")
 def env():
     """Create the environment once for all tests in this file."""
-    cfg = DiskRodEnvCfg()
+    cfg = env_cfg.DiskRodEnvCfg()
     cfg.scene.num_envs = NUM_ENVS
     cfg.sim.device = "cpu"
+    cfg.events.rod_mass.params["mass_distribution_params"] = ROD_MASS_RANGE
+    cfg.events.friction.params["friction_distribution_params"] = FRICTION_RANGE
+    cfg.actions.motor_torque.gain_range = TORQUE_GAIN_RANGE
+    cfg.actions.motor_torque.cogging_amplitude_range = COGGING_AMPLITUDE_RANGE
+    cfg.observations.policy.rod_camera.delay_min_lag = CAMERA_DELAY_STEPS[0]
+    cfg.observations.policy.rod_camera.delay_max_lag = CAMERA_DELAY_STEPS[1]
     environment = gym.make("Sbal-Disk-Rod", cfg=cfg)
     yield environment
     environment.close()
 
 
-def disk_speed_after(env, action_value: float, steps: int = 5) -> torch.Tensor:
-    """Reset, apply a constant action and return the change of alpha_dot, shape ``(NUM_ENVS,)``."""
-    torch.manual_seed(0)  # same random start state on every call
-    obs, _ = env.reset()
-    start = obs["policy"][:, 4].clone()
+def robot_data(env):
+    """Return the simulation data of the robot."""
+    return env.unwrapped.scene["robot"].data
+
+
+def run(env, action_value: float, steps: int = 5) -> tuple[torch.Tensor, torch.Tensor]:
+    """Reset and apply a constant action.
+
+    Returns:
+        The change of alpha_dot and the motor torque at the end [Nm], each of shape ``(NUM_ENVS,)``.
+    """
+    torch.manual_seed(0)  # same random start state and motor parameters on every call
+    env.reset()
+    start = robot_data(env).joint_vel.torch[:, DISK].clone()
     action = torch.full((NUM_ENVS, 1), action_value, device=env.unwrapped.device)
     for _ in range(steps):
-        obs, *_ = env.step(action)
-    return obs["policy"][:, 4] - start
+        env.step(action)
+    data = robot_data(env)
+    return data.joint_vel.torch[:, DISK] - start, data.applied_torque.torch[:, DISK].clone()
 
 
 def test_observation(env) -> None:
     """The policy sees six finite numbers; sine and cosine of each angle lie on the unit circle."""
     obs, _ = env.reset()
-    policy_obs = obs["policy"]
+    policy_obs = obs["policy"]  # [sin alpha, cos alpha, alpha_dot, sin beta, cos beta, beta_dot]
     assert policy_obs.shape == (NUM_ENVS, 6)
     assert torch.isfinite(policy_obs).all()
-    sin, cos = policy_obs[:, 0:2], policy_obs[:, 2:4]
-    assert torch.allclose(sin**2 + cos**2, torch.ones_like(sin), atol=1e-5)
+    for sin, cos in ((0, 1), (3, 4)):
+        assert torch.allclose(policy_obs[:, sin] ** 2 + policy_obs[:, cos] ** 2, torch.ones(NUM_ENVS), atol=1e-5)
 
 
 def test_positive_action_turns_disk_counter_clockwise(env) -> None:
     """A positive torque must increase alpha_dot, a negative one decrease it."""
-    assert (disk_speed_after(env, 1.0) - disk_speed_after(env, 0.0) > 0).all()
-    assert (disk_speed_after(env, -1.0) - disk_speed_after(env, 0.0) < 0).all()
+    assert (run(env, 1.0)[0] - run(env, 0.0)[0] > 0).all()
+    assert (run(env, -1.0)[0] - run(env, 0.0)[0] < 0).all()
 
 
 def test_torque_is_limited(env) -> None:
-    """An action far beyond 1 must act like 1: the motor torque is cut off at its maximum."""
-    assert torch.allclose(disk_speed_after(env, 1.0), disk_speed_after(env, 50.0), atol=1e-4)
+    """An action far beyond 1 must act like 1, and the torque must stay within gain error and cogging."""
+    speed_at_limit, _ = run(env, 1.0)
+    speed_beyond, torque_beyond = run(env, 50.0)
+    assert torch.allclose(speed_at_limit, speed_beyond, atol=1e-4)
+    assert (torque_beyond.abs() <= TORQUE_GAIN_RANGE[1] * env_cfg.TORQUE_MAX + COGGING_AMPLITUDE_RANGE[1]).all()
+
+
+def test_cogging_acts_without_command(env) -> None:
+    """With zero command the motor still applies the cogging torque, and nothing more."""
+    _, torque = run(env, 0.0)
+    assert (torque.abs() <= COGGING_AMPLITUDE_RANGE[1]).all()
+    assert torque.abs().max() > 0
+
+
+def test_physics_is_randomized(env) -> None:
+    """Mass and friction must differ between environments and stay inside their ranges."""
+    data = robot_data(env)
+    rod_mass = data.body_mass.torch[:, env.unwrapped.scene["robot"].body_names.index("rod")]
+    nominal = SYSTEM_CONFIG["rod"]["mass"]
+    low, high = ROD_MASS_RANGE
+    assert rod_mass.min() >= low * nominal - 1e-6 and rod_mass.max() <= high * nominal + 1e-6
+    assert rod_mass.max() - rod_mass.min() > 0
+
+    rod_friction = data.joint_viscous_friction_coeff.torch[:, ROD]
+    nominal = SYSTEM_CONFIG["rod"]["friction_beta"]
+    low, high = FRICTION_RANGE
+    assert rod_friction.min() >= low * nominal * 0.999 and rod_friction.max() <= high * nominal * 1.001
+    assert rod_friction.max() - rod_friction.min() > 0
+
+
+def test_camera_is_delayed(env) -> None:
+    """The rod angle in the observation must lag the true one while the rod falls."""
+    torch.manual_seed(0)
+    env.reset()
+    action = torch.zeros(NUM_ENVS, 1, device=env.unwrapped.device)
+    for _ in range(15):
+        obs, *_ = env.step(action)
+    true_cos = torch.cos(robot_data(env).joint_pos.torch[:, ROD])
+    # a falling rod is further from beta = 0 (smaller cosine) now than when the camera saw it
+    assert (obs["policy"][:, 4] - true_cos).mean() > 0.01

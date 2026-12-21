@@ -25,8 +25,8 @@ In a first step, we want to get a minimal set of the following to work;
   - [x] Generate simple disk-rod URDF from the system config
   - [x] Passive swing test, compared against the home-made simulation ([test](isaac/tests/test_dynamics.py))
   - [x] RL environment with `sin`/`cos` angle observations
-  - [ ] Randomize physics and the camera measurement of the rod angle
-  - [ ] Train and play a first PPO policy
+  - [x] Randomize physics and the camera measurement of the rod angle
+  - [ ] Train and play a first PPO policy. Open: no balancing with 20 ms or more camera delay; try observation history and previous action
 
 ## RL
 - [x] First RL attempt: Proof-of-concept
