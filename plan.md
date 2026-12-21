@@ -14,7 +14,7 @@ In a first step, we want to get a minimal set of the following to work;
 - [x] Derivation of EoM
 - [x] Home-made **ideal** (no friction) simulation environment
 - [x] Fix rod inertia in `DiskRod._M` ([details](#rod-inertia-counted-twice))
-- [ ] Add a bench-sized system config ([details](#bench-sized-config))
+- [x] Add a bench-sized system config ([details](#bench-sized-config))
 - [ ] Research [Gymnasium](https://gymnasium.farama.org/) for sim environment --> move it?
 - [ ] Expand simulation environment with imperfections
   - [ ] Realistic friction, including Coulomb ([details](#friction))
@@ -22,7 +22,7 @@ In a first step, we want to get a minimal set of the following to work;
   - [ ] Delay on rod angle and action ([details](#delay))
 - [ ] Isaac Lab 3.0 + Newton simulation ([details](#isaac-lab-simulation))
   - [x] Scaffold Isaac Lab project in `isaac/` ([readme](isaac/README.md))
-  - [ ] Generate simple disk-rod URDF from the system config
+  - [x] Generate simple disk-rod URDF from the system config
   - [ ] Passive drop test, compared against the home-made simulation
   - [ ] RL environment with `sin`/`cos` angle observations
   - [ ] Randomize physics and the camera measurement of the rod angle
@@ -62,7 +62,7 @@ Fixed in [disk_rod.py](src/sir_balance_a_lot/sim/systems/disk_rod.py): $I_r = m_
 
 ### Bench-sized config
 [disk_rod_default.yml](configs/system/disk_rod_default.yml) describes a large rig ($r = 0.45$ m, $L = 1$ m, $m_r = 0.5$ kg). Holding its rod at 90° takes $m_r g r = 2.2$ Nm, but `torque_alpha_max` in [rl.yml](configs/rl/rl.yml) is 1.0 Nm, so the disk cannot hold beyond about 27°.
-- Add a config with the dimensions in [hardware.md §4](research/hardware.md#4-minimum-motor-specs): $r = 0.1$ m, $L = 0.2$ m, $m_d = 0.10$ kg, $m_r = 0.05$ kg. Take disk radius and $I_d$ from CAD; the code assumes a uniform disk.
+- Done: [disk_rod_bench.yml](configs/system/disk_rod_bench.yml) has the dimensions in [hardware.md §4](research/hardware.md#4-minimum-motor-specs): $r = 0.1$ m, $L = 0.2$ m, $m_d = 0.10$ kg, $m_r = 0.05$ kg. Still open: take disk radius and $I_d$ from CAD; the code assumes a uniform disk.
 - Set the torque limit to about 0.2 Nm, later to the measured peak.
 - The torque limit describes the hardware, so it arguably belongs in the system config rather than the RL config.
 

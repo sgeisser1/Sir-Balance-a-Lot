@@ -29,6 +29,7 @@ uv run isaaclab list_envs                                          # registered 
 uv run isaaclab random_agent --task Sbal-Disk-Rod --num_envs 16    # random actions
 uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod     # train with PPO
 uv run isaaclab play --rl_library rsl_rl --task Sbal-Disk-Rod --checkpoint latest
+uv run python -m sbal_isaac.make_urdf                              # regenerate the URDF from the system config
 uv run pytest                                                      # tests
 uv run ruff check .                                                # lint
 ```
@@ -44,5 +45,7 @@ src/sbal_isaac/
   env_cfg.py        the environment: scene, actions, observations, rewards, resets
   agent_cfg.py      training settings (PPO)
   mdp.py            our own observation, reward and event functions
+  make_urdf.py      writes assets/disk_rod.urdf from configs/system/disk_rod_bench.yml
+  assets/           the robot description (URDF)
 tests/
 ```

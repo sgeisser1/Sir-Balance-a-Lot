@@ -1,0 +1,26 @@
+# Bench-sized disk and rod system, dimensions from research/hardware.md section 4.
+# Friction values are placeholders until measured.
+simulation:
+  dt: 0.01
+  duration: 10.0
+
+environment:
+  gravity: 9.81
+
+initial_state:  # All states are in radians
+  alpha_radian: 0.0  # Initial angle of the disk
+  alpha_dot: 0.0  # Initial angular velocity of the disk
+  beta_radian: 0.1  # Initial angle of the rod
+  beta_dot: 0.0  # Initial angular velocity of the rod
+
+disk:
+  mass: 0.10  # kg
+  radius: 0.1 # m
+  position_joint: 0.1 # m (radial distance from center to joint where rod is attached)
+  friction_alpha: 0.0001 # Viscous friction of the disk bearing, Nms/rad
+
+rod:
+  mass: 0.05 # kg
+  length: 0.2 # m
+  position_joint: 0.0 # m (hinge at the end of the rod)
+  friction_beta: 0.00001 # Viscous friction of the rod bearing, Nms/rad
