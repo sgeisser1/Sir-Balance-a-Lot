@@ -23,7 +23,7 @@ In a first step, we want to get a minimal set of the following to work;
 - [ ] Isaac Lab 3.0 + Newton simulation ([details](#isaac-lab-simulation))
   - [x] Scaffold Isaac Lab project in `isaac/` ([readme](isaac/README.md))
   - [x] Generate simple disk-rod URDF from the system config
-  - [ ] Passive drop test, compared against the home-made simulation
+  - [x] Passive swing test, compared against the home-made simulation ([test](isaac/tests/test_dynamics.py))
   - [ ] RL environment with `sin`/`cos` angle observations
   - [ ] Randomize physics and the camera measurement of the rod angle
   - [ ] Train and play a first PPO policy

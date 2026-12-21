@@ -20,7 +20,8 @@ dependencies = ["isaaclab-dev[rsl-rl,importers]"]
 sbal_isaac = "sbal_isaac"
 
 [dependency-groups]
-dev = ["pytest>=8.3", "ruff>=0.11"]
+# sir-balance-a-lot: the home-made simulation in ../src, used as reference in the tests.
+dev = ["pytest>=8.3", "ruff>=0.11", "sir-balance-a-lot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -70,6 +71,7 @@ override-dependencies = [
 "isaaclab-tasks" = { path = "../../IsaacLab/source/isaaclab_tasks", editable = true }
 "isaaclab-tasks-experimental" = { path = "../../IsaacLab/source/isaaclab_tasks_experimental", editable = true }
 "isaaclab-visualizers" = { path = "../../IsaacLab/source/isaaclab_visualizers", editable = true }
+"sir-balance-a-lot" = { path = "..", editable = true }
 "torch" = { index = "pytorch-cu130" }
 "torchvision" = { index = "pytorch-cu130" }
 

@@ -45,7 +45,10 @@ src/sbal_isaac/
   env_cfg.py        the environment: scene, actions, observations, rewards, resets
   agent_cfg.py      training settings (PPO)
   mdp.py            our own observation, reward and event functions
+  robot_cfg.py      the robot: loads the URDF, sets friction
   make_urdf.py      writes assets/disk_rod.urdf from configs/system/disk_rod_bench.yml
   assets/           the robot description (URDF)
 tests/
+  test_urdf.py      names and axes of the URDF
+  test_dynamics.py  passive swing compared with the home-made simulation in ../src
 ```
