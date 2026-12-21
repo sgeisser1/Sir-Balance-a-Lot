@@ -8,7 +8,7 @@ In a first step, we want to get a minimal set of the following to work;
 - [x] Annotated image of system with variable definitions
 
 ## Experiment repeatability
-- [ ] Research 'Hydra' for config management
+- [ ] Research 'Hydra' for config management ([guide](documentation/hydra.md))
 
 ## Simulation
 - [x] Derivation of EoM
@@ -20,7 +20,13 @@ In a first step, we want to get a minimal set of the following to work;
   - [ ] Realistic friction, including Coulomb ([details](#friction))
   - [ ] Actuator model: torque limit and voltage mode ([details](#actuator-model))
   - [ ] Delay on rod angle and action ([details](#delay))
-- [ ] Explore alternative simulation environments (ex. Isaac Sim)?
+- [ ] Isaac Lab 3.0 + Newton simulation ([details](#isaac-lab-simulation))
+  - [ ] Scaffold Isaac Lab project in `isaac/`
+  - [ ] Generate simple disk-rod URDF from the system config
+  - [ ] Passive drop test, compared against the home-made simulation
+  - [ ] RL environment with `sin`/`cos` angle observations
+  - [ ] Randomize physics and the camera measurement of the rod angle
+  - [ ] Train and play a first PPO policy
 
 ## RL
 - [x] First RL attempt: Proof-of-concept
@@ -42,6 +48,13 @@ In a first step, we want to get a minimal set of the following to work;
 
 # Details
 ## Simulation
+### Isaac Lab simulation
+Rebuild the simulation in Isaac Lab 3.0 with the Newton backend (MJWarp solver), next to the home-made one, which stays as the independent reference.
+- Lives in `isaac/` as its own `uv` project (Python 3.12), so the light core package stays untouched.
+- The URDF is generated from the system config. Link names (`base`, `disk`, `rod`), joint names (`base_to_disk` = $\alpha$, `disk_to_rod` = $\beta$), axes and zero pose are the contract; a later FreeCAD export keeps them and replaces the file.
+- Angles as in the [conventions](CLAUDE.md#conventions). The policy sees $\sin$ and $\cos$ of each angle instead of the angle, so there is no jump at $\pm\pi$.
+- The rod angle is observed the way the camera delivers it: with noise, offset and delay, all randomized. Mass, inertia, friction and motor torque gain are randomized too.
+
 ### Rod inertia counted twice
 Fixed in [disk_rod.py](src/sir_balance_a_lot/sim/systems/disk_rod.py): $I_r = m_r L^2/12$, about the center of mass. Still open:
 - `rod.position_joint` no longer enters the dynamics, which assume the hinge at the rod's end ($L/2$); it only affects the animation and `rod_diameter`. Set it to 0 and give the drawn rod width its own key.
@@ -61,6 +74,7 @@ Fixed in [disk_rod.py](src/sir_balance_a_lot/sim/systems/disk_rod.py): $I_r = m_
 ### Actuator model
 - The torque limit already bounds the actions; update it along with the bench config.
 - Without current sensing (voltage mode), the motor gives $\tau \approx K_t (V - K_t\omega)/R$. This adds damping $K_t^2/R$, about 0.001–0.008 Nms/rad for the GM4108H depending on the measured $K_t$.
+- Cogging of the GM4108 is noticeable by hand. Model it as $\tau_{cog} = A \sin(N\alpha + \varphi)$ added to the disk torque, with $A$ and $\varphi$ randomized; measure $A$ and $N$ on the motor.
 - Torque per amp drifts with winding temperature (about 0.4% per °C), so randomize the torque gain in training, e.g. by ±10%.
 
 ### Delay
