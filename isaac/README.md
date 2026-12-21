@@ -2,7 +2,7 @@
 
 Simulation of the disk-rod system in [Isaac Lab](https://isaac-sim.github.io/IsaacLab/) 3.0 with the Newton physics backend.
 This folder is its own `uv` project (Python 3.12), separate from the core package in `src/`.
-Start here: [how the files fit together](../documentation/isaac_overview.html) (open in a browser) and [Isaac Lab and Newton in short](../documentation/isaaclab_newton.md).
+Start here: [how the files fit together](../documentation/isaac_overview.html) (open in a browser) [Isaac Lab and Newton in short](../documentation/isaaclab_newton.md) and [PPO and its settings](../documentation/ppo.md).
 Angle conventions: [dynamics.md](../documentation/dynamics.md#conventions). Tools: [uv](../documentation/uv.md), [Hydra](../documentation/hydra.md).
 
 > **Status:** the task `Sbal-Disk-Rod` balances the rod from a start near upright. Randomized physics, a motor model and a camera model are built in but switched off by default. With the full camera delay (20 to 60 ms) PPO does not learn to balance yet. See [plan.md](../plan.md#isaac-lab-simulation) for the next steps.
