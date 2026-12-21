@@ -15,7 +15,7 @@ In a first step, we want to get a minimal set of the following to work;
 - [x] Home-made **ideal** (no friction) simulation environment
 - [x] Fix rod inertia in `DiskRod._M` ([details](#rod-inertia-counted-twice))
 - [ ] Add a bench-sized system config ([details](#bench-sized-config))
-- [ ] Research [Gymnasium](https://gymnasium.farama.org/) for sim environment --> move it?
+- [ ] Wrap the sim in a [Gymnasium](https://gymnasium.farama.org/) env, leaving `sim/` unchanged ([details](#gymnasium-migration))
 - [ ] Expand simulation environment with imperfections
   - [ ] Realistic friction, including Coulomb ([details](#friction))
   - [ ] Actuator model: torque limit and voltage mode ([details](#actuator-model))
@@ -42,6 +42,27 @@ In a first step, we want to get a minimal set of the following to work;
 
 # Details
 ## Simulation
+### Gymnasium migration
+Goal: expose the sim through the standard Gymnasium `reset` / `step` interface, so that the same env can later be backed by hardware. Only a thin wrapper is needed; `PhysicsEngine`, `DiskRod` and `rk4_step` stay as they are. `RLPipeline` in [rl_pipeline.py](src/sir_balance_a_lot/rl/rl_pipeline.py) already does most of this job, so the work is mostly moving and renaming.
+
+1. Add `gymnasium` to `requirements.txt` and to the `rl` extra in `pyproject.toml`.
+2. Create `src/sir_balance_a_lot/rl/disk_rod_env.py` with `DiskRodEnv(gym.Env)`. The constructor takes `sim_config` and `rl_config`, builds `DiskRod` and `PhysicsEngine` as `RLPipeline` does, and defines the spaces:
+   - `observation_space = Box(-inf, inf, shape=(6,), dtype=float32)`, matching `state_to_observation`.
+   - `action_space = Box(low, high, shape=(1,), dtype=float32)`, with the torque limits from `rl.yml`.
+3. Move the logic out of `RLPipeline` into the env:
+   - `reset(seed=None, options=None)` calls `super().reset(seed=seed)` and samples the initial state with `self.np_random` instead of the global `np.random`. It returns `(obs, info)`.
+   - `step(action)` returns `(obs, reward, terminated, truncated, info)`. `terminated` means the rod fell. `truncated` means `max_steps` was reached. Today both are merged into one `done`.
+   - `_compute_reward` and `_check_done` become private methods of the env.
+4. Fix two issues while moving the code. They were found by reading, not yet by running:
+   - Pass the action as `np.array([a, 0.0])`. `RLPipeline` passes `[action]`, which numpy broadcasts to both components, so the bearing torque `Q_beta` seems to receive the motor torque too.
+   - Wrap angles to `[-π, π)` before checking termination or computing the reward. `wrap_state` currently gives `[0, 2π)`, so a slightly negative `alpha` reads as fallen.
+5. Delete `RLPipeline` once nothing imports it.
+6. Validate:
+   - `gymnasium.utils.env_checker.check_env(DiskRodEnv(...))` passes.
+   - A pytest check that two envs with the same seed give identical rollouts.
+
+Not needed now: `gym.register`, vectorised envs, rendering via `render()` (the existing `viz/` stays as it is). Delay, friction and actuator models from the sections below fit later as `gym.Wrapper` classes or inside `DiskRod`.
+
 ### Rod inertia counted twice
 Fixed in [disk_rod.py](src/sir_balance_a_lot/sim/systems/disk_rod.py): $I_r = m_r L^2/12$, about the center of mass. Still open:
 - `rod.position_joint` no longer enters the dynamics, which assume the hinge at the rod's end ($L/2$); it only affects the animation and `rod_diameter`. Set it to 0 and give the drawn rod width its own key.
