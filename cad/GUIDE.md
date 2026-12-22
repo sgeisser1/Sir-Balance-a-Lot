@@ -74,7 +74,7 @@ The front of the rig points along +X, so use the **Right** view (key 3) to look 
 
 <img src="images/disk_front.png" alt="Disk front" width="420"> <img src="images/disk_back.png" alt="Disk back" width="420">
 
-*Disk, front and back. The back has the hub for the bearings and a recess for the motor shaft.*
+*Disk, front and back. The disk is 9.2 mm thick, as deep as the two bearings plus a 1.2 mm floor, so the back is flat. It only has the hole behind the bearings and a recess for the motor shaft.*
 
 <img src="images/rod_back.png" alt="Rod back" width="60"> <img src="images/motor_bracket_front.png" alt="Bracket front" width="380"> <img src="images/motor_bracket.png" alt="Bracket back" width="380">
 
@@ -119,7 +119,7 @@ This builds the free-turning rod. Locking it takes one more screw ([section 6](#
 
 **How the hinge is held together**
 
-- **Bearings in the disk:** the two bearings (3) are pressed into one bore, 10 mm wide and 8 mm deep, from the front. The printed bore holds their outer rings by friction. At the back they rest on a 1.2 mm floor with a 7 mm hole, so they cannot be pushed through. At the front nothing but the press fit holds them, which is enough because no force pulls the rod away from the disk. If a bore prints too large, a drop of superglue on the outer ring fixes it.
+- **Bearings in the disk:** the two bearings (3) are pressed into one bore, 10 mm wide and 8 mm deep, from the front. The printed bore holds their outer rings by friction. At the back they rest on a 1.2 mm floor with a 7 mm hole, so they cannot be pushed through. The floor is part of the flat disk back (`disk_t` = bearings + floor). At the front nothing but the press fit holds them, which is enough because no force pulls the rod away from the disk. If a bore prints too large, a drop of superglue on the outer ring fixes it.
 - **Screw to the bearings:** the M3x20 (5) passes through the 3 mm bores of both inner rings, which fit an M3 screw closely. The lock nut (6) pulls everything on the screw together into one turning block: screw head, rod (4), collar (8), inner ring, inner ring, nut. The rod is held by this clamping alone.
 - **Why it turns freely:** the collar is 5 mm wide and touches only the inner ring. It also keeps the rod 1 mm off the disk. The nut sits inside the 7 mm hole of the floor and also touches only the inner ring.
 - **Locking:** the screw (7) goes through a rod hole and two washers (9) into an insert (2). The washers fill the 1 mm gap, so the rod is not bent. Without them the rod has the full 1 mm of air to the disk.
