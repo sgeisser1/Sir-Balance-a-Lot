@@ -33,7 +33,7 @@ origin at the disk center, X towards the viewer, Y right, Z up, hinge at the top
 |---|---|---|
 | `Disk` | marked front face on the bed | No supports. Bearing bore, screw heads and inserts are all reached from the front. |
 | `Rod` | marked front face on the bed | No supports. The three small bosses on the back keep it 1 mm off the disk. |
-| `DiskRodFixed` | marked front face on the bed | No supports. Pilot holes at hinge and tip take the marker screws. |
+| `DiskRodFixed` | flat back on the bed | No supports. The rod front stands 6 mm above the disk front, as in the bearing variant. Pilot holes at hinge and tip take the marker screws. |
 | `MotorBracket` | foot plate on the bed | No supports. Clamp or screw it at the table edge, so the rod can swing below the table top. |
 
 `Motor_GM4108H_ref` and `Bearings_623ZZ_ref` are placeholders and are not printed.

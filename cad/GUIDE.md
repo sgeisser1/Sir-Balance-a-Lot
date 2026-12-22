@@ -32,7 +32,7 @@ The motor is black, the bracket dark grey, the bearings orange and the inserts f
 The disk has 5 inserts, all on the inner side of the hinge. The rod has a locking hole on each side of the hinge, so these 5 inserts give all 8 angles ([section 6](#6-locking-the-rod)). With no inserts on the outer side, the hinge sits 50 mm from the disk center, close to the rim.
 
 ## One-piece variant
-Disk and rod are one print with the same thickness, so the part is flat on both sides.
+Disk and rod are one print. The rod front face stands 6 mm above the disk front face, exactly as in the bearing variant (1 mm gap plus 5 mm rod). The back is flat.
 
 <img src="images/disk_rod_fixed.png" alt="One piece, front" width="300"> <img src="images/disk_rod_fixed_back.png" alt="One piece, back" width="300">
 
@@ -98,10 +98,10 @@ The bracket has a rectangular window of 20 x 16 mm for the two motor cables with
 
 # 4. Printing
 - **Material:** PLA, 0.2 mm layers, 3 walls, about 25% infill.
-- **Orientation:** the STL files are already turned the right way. Disk, rod and the one-piece part lie with the **marked front face on the bed**; the bracket stands on its foot plate. No part needs supports.
+- **Orientation:** the STL files are already turned the right way. Disk and rod lie with the **marked front face on the bed**. The one-piece part lies on its **flat back**, with the marks on top. The bracket stands on its foot plate. No part needs supports.
 - **Size:** the one-piece part is 202 x 120 mm and fits the P1S bed.
 - **Before the bracket:** measure the larger of the two motor connectors. It must be smaller than the cable window, `conn_w` x `conn_h` (now 20 x 16 mm).
-- **Bed:** a textured plate gives a matt front face, which reflects less light into the camera.
+- **Bed:** a textured plate gives disk and rod a matt front face, which reflects less light into the camera.
 - **Before the disk:** measure your inserts and set `insert_hole_d` (now 4.0 mm) and `insert_hole_h` (now 5.0 mm) in `Params`, then export `disk.stl` again.
 - **Contrast:** the marks are 0.4 mm deep grooves in the same colour. If the camera does not see them well, run a fine marker pen through them.
 
@@ -163,7 +163,7 @@ Nothing to assemble: screw it to the motor like the disk, and turn a marker scre
 
 The angle is `beta_fixed_deg` in `Params` (30°). For another angle, change the value, press F5 and export `DiskRodFixed` again.
 
-The rod is flush with the disk front face here, while in the bearing variant it sits 1 mm in front of the disk and is 5 mm thick. Keep this in mind when the camera calibration plane matters.
+The rod front face is `rod_gap` + `rod_t` (6 mm) in front of the disk front face, the same offset as in the bearing variant, so the camera sees both variants in the same planes. Behind the raised rod the part is solid down to the flat back.
 
 # 8. If something does not fit
 | Symptom | Cause | Fix |
