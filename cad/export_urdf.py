@@ -158,6 +158,7 @@ def point(mass: float, position_mm: tuple[float, float, float]) -> tuple[float, 
 def write_mesh(shape, path: Path) -> None:
     """Write a shape given in millimetres as an STL file in metres."""
     mesh = MeshPart.meshFromShape(Shape=shape, LinearDeflection=MESH_TOLERANCE, AngularDeflection=0.3)
+    mesh.removeDuplicatedPoints()  # join the faces into one closed surface
     scale = App.Matrix()
     scale.scale(1e-3, 1e-3, 1e-3)
     mesh.transform(scale)

@@ -1,6 +1,6 @@
 # CAD: first test rig
 Parametric FreeCAD model (made with FreeCAD 0.21) of a small 3D-printed disk and rod for the iPower GM4108H with encoder.
-Viewing, printing and assembly are described step by step in the [guide](GUIDE.md).
+Viewing, printing and assembly are described step by step in the [guide](GUIDE.md). What to print, what to buy and what to check first is in the [parts list](BOM.md).
 
 ![Assembly](images/assembly.png)
 
@@ -14,11 +14,12 @@ There are two variants:
 ## Files
 ```text
 test_rig.FCStd      the model; all dimensions are in the spreadsheet "Params"
-print/*.stl         parts in print orientation, exported from the model
+print/*.stl         parts in print orientation, exported from the model; print fit_test.stl first
 export_urdf.py      writes urdf/ from the model: freecadcmd cad/export_urdf.py
 urdf/disk_rod.urdf  bearing variant for the Isaac Lab simulation, with meshes in urdf/meshes/
 images/*.png        pictures for this page and the guide
 GUIDE.md            how to view, print and assemble the two variants
+BOM.md              parts list and the checks to do before printing
 ```
 
 ## Changing the model
