@@ -1,0 +1,23 @@
+.venv/
+.pytest_cache/
+.ruff_cache/
+**/__pycache__/
+**/*.egg-info/
+*.py[cod]
+build/
+dist/
+
+logs/
+outputs/
+videos/
+wandb/
+
+.vscode/settings.json
+.vscode/launch.json
+pyrightconfig.json
+
+# viewer window layout
+imgui.ini
+
+# USD model converted from the URDF
+src/sbal_isaac/assets/usd/
