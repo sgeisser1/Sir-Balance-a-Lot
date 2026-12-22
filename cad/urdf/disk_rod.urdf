@@ -10,7 +10,7 @@
   <link name="base">
     <inertial>
       <origin xyz="-0.01615 0 0"/>
-      <mass value="0.166094"/>
+      <mass value="0.166755"/>
       <inertia ixx="1e-3" iyy="1e-3" izz="1e-3" ixy="0" ixz="0" iyz="0"/>
     </inertial>
     <visual>
@@ -30,9 +30,9 @@
   <!-- disk: printed disk with bearings, inserts and motor screws -->
   <link name="disk">
     <inertial>
-      <origin xyz="0.00468695 0 0.0012663"/>
-      <mass value="0.0741642"/>
-      <inertia ixx="0.000132354" iyy="6.87715e-05" izz="6.46038e-05" ixy="0" ixz="-1.7413e-07" iyz="0"/>
+      <origin xyz="0.0046888 0 0.00121773"/>
+      <mass value="0.0740817"/>
+      <inertia ixx="0.000132188" iyy="6.86119e-05" izz="6.4597e-05" ixy="0" ixz="-1.80239e-07" iyz="0"/>
     </inertial>
     <visual>
       <geometry><mesh filename="meshes/disk.stl"/></geometry>

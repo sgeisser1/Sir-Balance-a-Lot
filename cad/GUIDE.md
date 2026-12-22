@@ -80,13 +80,13 @@ The front of the rig points along +X, so use the **Right** view (key 3) to look 
 
 *Rod from the back with the collar around the hinge hole, and the bracket from the front and from behind.*
 
-The bracket has a rectangular window of 20 x 16 mm for the two motor cables with their connectors, and a flat foot of 50 x 60 mm behind the short ribs for a screw clamp.
+The bracket has a rectangular window of 14 x 9 mm for the two motor cables (their connectors need 11 x 6 mm), and a flat foot of 50 x 60 mm behind the short ribs for a screw clamp.
 
 **Bought**
 
 | No. in the pictures | Part | Count | Variant |
 |---|---|---|---|
-| 2 | M3 heat-set insert, about 4 mm long | 5 | bearing, for locking |
+| 2 | M3 heat-set insert, standard size: 4.6 mm outside, 5.7 mm long | 5 | bearing, for locking |
 | 3 | Ball bearing 623ZZ (3 x 10 x 4 mm) | 2 | bearing |
 | 5 | Screw M3x20, cylinder head | 1 | bearing |
 | 6 | M3 lock nut (with nylon ring) | 1 | bearing |
@@ -101,9 +101,9 @@ The bracket has a rectangular window of 20 x 16 mm for the two motor cables with
 - **Material:** PLA, 0.2 mm layers, 3 walls, about 25% infill.
 - **Orientation:** the STL files are already turned the right way. Disk and rod lie with the **marked front face on the bed**. The one-piece part lies on its **flat back**, with the marks on top. The bracket stands on its foot plate. No part needs supports.
 - **Size:** the one-piece part is 202 x 120 mm and fits the P1S bed.
-- **Before the bracket:** measure the larger of the two motor connectors. It must be smaller than the cable window, `conn_w` x `conn_h` (now 20 x 16 mm).
+- **Cable window:** `conn_w` x `conn_h` is 14 x 9 mm. The measured connectors need 11 x 6 mm, which leaves 1.5 mm of air all around.
 - **Bed:** a textured plate gives disk and rod a matt front face, which reflects less light into the camera.
-- **Before the disk:** measure your inserts and set `insert_hole_d` (now 4.0 mm) and `insert_hole_h` (now 5.0 mm) in `Params`, then export `disk.stl` again.
+- **Before the disk:** check your inserts. The holes are made for the standard M3 insert, 4.6 mm outside and 5.7 mm long: hole 4.0 mm wide (`insert_hole_d`) and 6.7 mm deep (`insert_hole_h`). Shorter inserts of the same diameter fit too. Inserts with 5 mm outside diameter need a wider hole: change `insert_hole_d` and export `disk.stl` again.
 - **Contrast:** the marks are 0.4 mm deep grooves in the same colour. If the camera does not see them well, run a fine marker pen through them.
 
 # 5. Assembling the bearing variant
@@ -119,9 +119,9 @@ This builds the free-turning rod. Locking it takes one more screw ([section 6](#
 
 **How the hinge is held together**
 
-- **Bearings in the disk:** the two bearings (3) are pressed into one bore, 10 mm wide and 8 mm deep, from the front. The printed bore holds their outer rings by friction. At the back they rest on a 1.2 mm floor with a 7 mm hole, so they cannot be pushed through. The floor is part of the flat disk back (`disk_t` = bearings + floor). At the front nothing but the press fit holds them, which is enough because no force pulls the rod away from the disk. If a bore prints too large, a drop of superglue on the outer ring fixes it.
+- **Bearings in the disk:** the two bearings (3) are pressed into one bore, 10 mm wide and 8 mm deep, from the front. The printed bore holds their outer rings by friction. At the back they rest on a 1.2 mm floor with an 8 mm hole, so they cannot be pushed through; the floor carries the outer ring on a 1 mm wide edge. The floor is part of the flat disk back (`disk_t` = bearings + floor). At the front nothing but the press fit holds them, which is enough because no force pulls the rod away from the disk. If a bore prints too large, a drop of superglue on the outer ring fixes it.
 - **Screw to the bearings:** the M3x20 (5) passes through the 3 mm bores of both inner rings, which fit an M3 screw closely. The lock nut (6) pulls everything on the screw together into one turning block: screw head, rod (4), collar (8), inner ring, inner ring, nut. The rod is held by this clamping alone.
-- **Why it turns freely:** the collar is 5 mm wide and touches only the inner ring. It also keeps the rod 1 mm off the disk. The nut sits inside the 7 mm hole of the floor and also touches only the inner ring.
+- **Why it turns freely:** the collar is 5 mm wide and touches only the inner ring. It also keeps the rod 1 mm off the disk. The nut sits inside the 8 mm hole of the floor and turns with the rod. It is 6.4 mm across its corners, so it has about 0.8 mm of air all around, and it sticks out 2.8 mm at the back, enough for a 5.5 mm spanner.
 - **Locking:** the screw (7) goes through a rod hole and two washers (9) into an insert (2). The washers fill the 1 mm gap, so the rod is not bent. Without them the rod has the full 1 mm of air to the disk.
 
 **Steps**
@@ -181,4 +181,5 @@ The rod front face is `rod_gap` + `rod_t` (6 mm) in front of the disk front face
 | Rod rubs on the disk | An insert stands proud, or the bearing is not fully seated | Press the insert or bearing in further |
 | Rod wobbles out of the plane | Nut too loose, or only one bearing fitted | Tighten the nut; fit both bearings |
 | Insert spins or pulls out | Hole too large for this insert | Lower `insert_hole_d` |
+| Rod scrapes once per turn at the back | The nut touches the edge of the 8 mm hole or the bearing shield | Center the rod while tightening; if it still rubs, put a 3 x 5 x 0.5 mm shim ring between nut and bearing |
 | Disk is loose on the motor | Screws longer than 6 mm bottom out | Use M3x6 |
