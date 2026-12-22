@@ -15,6 +15,8 @@ There are two variants:
 ```text
 test_rig.FCStd      the model; all dimensions are in the spreadsheet "Params"
 print/*.stl         parts in print orientation, exported from the model
+export_urdf.py      writes urdf/ from the model: freecadcmd cad/export_urdf.py
+urdf/disk_rod.urdf  bearing variant for the Isaac Lab simulation, with meshes in urdf/meshes/
 images/*.png        pictures for this page and the guide
 GUIDE.md            how to view, print and assemble the two variants
 ```
@@ -27,6 +29,11 @@ Export the STL files again after a change (select a body, File > Export).
 
 The frame matches the URDF of the Isaac Lab simulation (`isaac/src/sbal_isaac/make_urdf.py` on `dev/isaaclab_sim`):
 origin at the disk center, X towards the viewer, Y right, Z up, hinge at the top and rod pointing up at zero.
+
+## URDF
+`urdf/disk_rod.urdf` holds geometry, mass and inertia of the bearing variant, with the link and joint names the simulation expects.
+The masses are **estimates**: CAD volume times the density of PLA times a fill factor, plus typical hardware masses.
+After printing, weigh disk and rod, enter the values in `MEASURED_MASS` at the top of `export_urdf.py` and run it again.
 
 ## Parts
 | Body | Print with | Notes |
