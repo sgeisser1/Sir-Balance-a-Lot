@@ -16,7 +16,7 @@ There are two variants:
 test_rig.FCStd      the model; all dimensions are in the spreadsheet "Params"
 print/*.stl         parts in print orientation, exported from the model; print fit_test.stl first
 export_urdf.py      writes urdf/ from the model: freecadcmd cad/export_urdf.py
-urdf/disk_rod.urdf  bearing variant for the Isaac Lab simulation, with meshes in urdf/meshes/
+urdf/disk_rod.urdf  bearing variant for the Isaac Lab simulation, with meshes (OBJ) in urdf/meshes/
 images/*.png        pictures for this page and the guide
 GUIDE.md            how to view, print and assemble the two variants
 BOM.md              parts list and the checks to do before printing
