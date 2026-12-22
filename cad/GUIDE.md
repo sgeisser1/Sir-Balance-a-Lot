@@ -1,5 +1,5 @@
 # Test rig guide
-How to view, print and assemble the first test rig. The model is [test_rig.FCStd](test_rig.FCStd); the overview is in the [README](README.md).
+How to view, print and assemble the first test rig. The model is [test_rig.FCStd](test_rig.FCStd); the overview is in the [README](README.md), the shopping list and the checks before printing in the [parts list](BOM.md).
 
 - [The two variants](#1-the-two-variants)
 - [Viewing them in FreeCAD](#2-viewing-the-variants-in-freecad)
@@ -94,10 +94,11 @@ The bracket has a window of 14 x 9 mm for the two motor cables (their connectors
 | 9 | M3 washer, 7 mm outside, 0.5 mm thick (DIN 125) | 2 | bearing, for locking |
 | | Screw M3x6, cylinder head (disk to motor) | 4 | both |
 | | Screw M3x8 (bracket to motor) | 4 | both |
-| | Sheet-metal screw 2.9 mm, short (marker) | 1 or 2 | bearing 1, one-piece 2 |
+| | Marker screw: sheet-metal screw 2.9 mm or M3; at most 5 mm long in the rod of the bearing variant | 1 or 2 | bearing 1, one-piece 2 |
 | | Screw clamp, or 2 wood screws up to 4 mm (bracket to table) | 1 | both |
 
 # 4. Printing
+- **First:** print `print/fit_test.stl`, a small block with the bearing bore, an insert hole, a screw counterbore and a marker hole, and try the hardware in it ([parts list](BOM.md#1-check-before-printing)).
 - **Material:** PLA, 0.2 mm layers, 3 walls, about 25% infill.
 - **Orientation:** the STL files are already turned the right way. Disk and rod lie with the **marked front face on the bed**. The one-piece part lies on its **flat back**, with the marks on top. The bracket stands on its foot plate. No part needs supports.
 - **Size:** the one-piece part is 202 x 120 mm and fits the P1S bed.
@@ -132,7 +133,7 @@ This builds the free-turning rod. Locking it takes one more screw ([section 6](#
 4. **Screw (5).** Push the M3x20 through the hinge hole of the rod, through the collar and both bearings.
 5. **Nut (6).** Fit the lock nut from the back and tighten it against the inner ring until the rod has no play along the screw. Firm is enough.
 6. **Check.** Flick the rod. It should swing freely for several seconds and stay parallel to the disk. If it stops quickly, see [section 8](#8-if-something-does-not-fit).
-7. **Marker.** Turn the sheet-metal screw into the hole at the rod tip.
+7. **Marker.** Turn the marker screw into the hole at the rod tip. It must not stick out at the back, or it hits the disk when the rod swings over it.
 8. **Motor and bracket.** Do this after the hinge, because the nut is easier to reach with the disk on the bench.
 
 <img src="images/motor_exploded.png" alt="Motor, exploded" width="760">
