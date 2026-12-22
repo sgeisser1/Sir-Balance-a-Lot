@@ -1,12 +1,12 @@
 # Hardware Research
-Research, AI-generated content and decisions on the hardware: [warnings](#0-implementation-warnings), [what we build](#1-what-we-are-building), [options per subsystem](#2-subsystems-options-and-choices), [key specs per component](#3-key-specs-per-component), [minimum motor specs](#4-minimum-motor-specs) and [bench checks](#5-bench-checks).
+Research, AI-generated content and decisions on the hardware: [warnings](#0-implementation-warnings), [what we build](#1-what-we-are-building), [options per subsystem](#2-subsystems-options-and-choices) with the [wiring](#24-wiring), [key specs per component](#3-key-specs-per-component), [minimum motor specs](#4-minimum-motor-specs) and [bench checks](#5-bench-checks).
 
 # 0. Implementation warnings
 - **Voltage limit:** set 6–12 V in software and raise it slowly. Never exceed 20 V, the motor's rating, or the windings may overheat; above 12 V only in short bursts ([section 4](#4-minimum-motor-specs)).
 - **Motor resistance:** measure it between two motor wires on arrival. Listings say 38.2 Ω or 11.1 Ω, and it sets current, torque and heat.
 - **Shield pads before power-up:** set the logic voltage pad to **3.3 V** (the wrong setting can damage the Nucleo or ESP32) and solder the enable pad (D8). See the [v4 pad guide](https://docs.simplefoc.com/pads_soldering_v4).
 - **Shield regulator off:** its 8 V linear regulator would turn the excess of 24 V into heat. Power the Nucleo over USB.
-- **Encoder pins:** keep D11–D13 free for SPI, and put chip-select on a free pin such as D7, not D10 (a motor signal by default).
+- **Encoder pins:** D11–D13 are SPI and chip-select is D4, fixed by the shield's SPI connector ([wiring](#24-wiring)).
 - **Current-sense code:** shields v3 and v4 use different amplifiers, so v3 tutorials need changed settings.
 - **Debugging:** a breakpoint stops the control loop. Disable the driver before stepping through motor code.
 - **Watchdog:** zero the torque if Pi commands stop for about 50 ms, and keep a torque limit in firmware.
@@ -145,6 +145,24 @@ $$\tau \approx \tfrac{1}{2}t_{exposure} + t_{readout} + t_{buffers} + t_{vision}
 $t_{buffers}$ is the time frames wait in the camera pipeline and $t_{link}$ the serial link to the microcontroller. From experience, expect roughly 15–45 ms, mostly camera buffering. This is unmeasured: use the LED test in [section 5](#5-bench-checks) and plan for delay-aware control.
 
 *Optional:* Add a temporary rod encoder with a tethered cable, limiting the disk to about one turn each way. It gives ground truth for validating vision and can be removed afterwards.
+
+## 2.4 Wiring
+Planned, not yet built. Solid lines are required, dashed lines optional. Click for the [PDF](../documentation/wiring.pdf); the KiCad source is [wiring.kicad_sch](../documentation/wiring.kicad_sch).
+
+[![Wiring schematic](../documentation/wiring.png)](../documentation/wiring.pdf)
+
+| Link | Connection | Note |
+|---|---|---|
+| Shield on Nucleo | Stacked headers: PWM D6/D10/D5, enable D8, current sense A0/A2 | Solder pads: logic 3.3 V, regulator open |
+| 24 V supply | Shield `TB_PWR` | Check polarity |
+| Motor | Shield `TB_M1`, three phase wires | Any order |
+| Encoder | Shield SPI connector: D11, D12, D13, chip-select D4, VDD, GND | |
+| Pi to Nucleo | USB to the ST-LINK port: power, flashing, serial | |
+| Pi to Nucleo, optional | UART: GPIO14 → PC11, GPIO15 ← PC10, GND, 330 Ω in series | Both 3.3 V, no level shifter; never 5 V on a Pi pin |
+| Camera | MIPI ribbon to the Pi, 22-pin | |
+| Camera to Nucleo, optional | Trigger (`XVS`/`FSIN`) and `STROBE` to timer pins | Often 1.8 V: then a level shifter |
+
+**Confirm before power-up:** the encoder cable's pinout and supply voltage (3.3 V or 5 V), the pin order of the shield's SPI connector, the Nucleo CN7 pin numbers and the camera trigger level.
 
 # 3. Key specs per component
 ## 3.1 Motor
