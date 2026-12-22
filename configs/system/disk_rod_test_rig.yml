@@ -20,7 +20,7 @@ initial_state:  # All states are in radians
   beta_dot: 0.0  # Initial angular velocity of the rod
 
 disk:
-  mass: 0.0740817  # kg, with bearings, inserts and motor screws
+  mass: 0.0740054  # kg, with bearings, inserts and motor screws
   radius: 0.06 # m
   position_joint: 0.05 # m (radial distance from center to joint where rod is attached)
   friction_alpha: 0.0001 # Viscous friction of the disk bearing, Nms/rad
