@@ -220,7 +220,7 @@ That is why the file with these functions is called <code>mdp.py</code>.</p>
     <tr><td>time step or control rate</td><td><code>sim.dt</code> and <code>decimation</code> at the bottom of <code>env_cfg.py</code></td></tr>
     <tr><td>network size or learning rate</td><td><code>agent_cfg.py</code></td></tr>
     <tr><td>a new kind of observation or reward</td><td>write the function in <code>mdp.py</code>, add one line in <code>env_cfg.py</code></td></tr>
-    <tr><td>the shape of the robot (later: FreeCAD)</td><td>replace <code>assets/disk_rod.urdf</code>; keep link names, joint names and axes</td></tr>
+    <tr><td>the shape of the robot (FreeCAD)</td><td><code>cad/test_rig.FCStd</code>, then <code>freecadcmd cad/export_urdf.py</code>; it writes <code>cad/urdf/disk_rod.urdf</code>, loaded with <code>SBAL_MODEL=test_rig</code>. Keep link names, joint names and axes</td></tr>
     <tr><td>one value for a single run only</td><td>on the command line, see <a href="hydra.md">hydra.md</a></td></tr>
   </table>
 </div>
