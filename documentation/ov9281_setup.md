@@ -1,7 +1,9 @@
 # OV9281 on the Raspberry Pi 5 (`gaffer.local`)
 
 Practical cheat sheet: detect the camera, debug a black picture, measure frame rate and jitter, tune exposure and gain.
-All blocks are meant to be copy-pasted into an SSH session (`ssh gaffer@gaffer.local`).
+All blocks are meant to be copy-pasted into an SSH session (`ssh gaffer@gaffer.local` with username and password `gaffer`).
+
+Scripts for experiments or production can be found in `raspberrypi/` directory.
 
 ## TL;DR: black picture
 **Root cause (verified on gaffer, 2026-12-22):** the sensor, cable and driver are fine. `rpicam-still` in its default mode returns a black image (mean about 0.3) because it switches from the viewfinder mode to a still-capture mode before the shot. On this sensor that switch yields a black frame, even with a fixed exposure and a 5 s timeout. Add **`--immediate`** (or `--zsl`) and the image is normal. `rpicam-vid` and Picamera2 are not affected.
