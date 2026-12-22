@@ -80,7 +80,7 @@ The front of the rig points along +X, so use the **Right** view (key 3) to look 
 
 *Rod from the back with the collar around the hinge hole, and the bracket from the front and from behind.*
 
-The bracket has a rectangular window of 14 x 9 mm for the two motor cables (their connectors need 11 x 6 mm), and a flat foot of 50 x 60 mm behind the short ribs for a screw clamp.
+The bracket has a window of 14 x 9 mm for the two motor cables (their connectors need 11 x 6 mm). It is turned by 45° and sits between two motor screws, where the cables leave the motor. The bracket also has a flat foot of 50 x 60 mm behind the short ribs for a screw clamp.
 
 **Bought**
 
@@ -101,7 +101,7 @@ The bracket has a rectangular window of 14 x 9 mm for the two motor cables (thei
 - **Material:** PLA, 0.2 mm layers, 3 walls, about 25% infill.
 - **Orientation:** the STL files are already turned the right way. Disk and rod lie with the **marked front face on the bed**. The one-piece part lies on its **flat back**, with the marks on top. The bracket stands on its foot plate. No part needs supports.
 - **Size:** the one-piece part is 202 x 120 mm and fits the P1S bed.
-- **Cable window:** `conn_w` x `conn_h` is 14 x 9 mm. The measured connectors need 11 x 6 mm, which leaves 1.5 mm of air all around.
+- **Cable window:** `conn_w` x `conn_h` is 14 x 9 mm. The measured connectors need 11 x 6 mm, which leaves 1.5 mm of air all around. `conn_angle` (45°) and `conn_r` (20 mm) place it over the cable exit of the motor.
 - **Bed:** a textured plate gives disk and rod a matt front face, which reflects less light into the camera.
 - **Before the disk:** check your inserts. The holes are made for the standard M3 insert, 4.6 mm outside and 5.7 mm long: hole 4.0 mm wide (`insert_hole_d`) and 6.7 mm deep (`insert_hole_h`). Shorter inserts of the same diameter fit too. Inserts with 5 mm outside diameter need a wider hole: change `insert_hole_d` and export `disk.stl` again.
 - **Contrast:** the marks are 0.4 mm deep grooves in the same colour. If the camera does not see them well, run a fine marker pen through them.
@@ -139,8 +139,8 @@ This builds the free-turning rod. Locking it takes one more screw ([section 6](#
 
 *1 bracket, 2 motor, 3 disk, 4 four screws M3x8 from behind, 5 four screws M3x6 from the front.*
 
-   - Feed both motor cables through the rectangular window, then screw the bracket to the **encoder side** of the motor (bolt circle 26 mm) with four M3x8. Turn the motor in 90° steps until the cable exit sits at the window.
-   - Screw the disk to the **turning side** (bolt circle 30 mm) with four M3x6. Swing the rod aside to reach them. **Do not use longer screws:** the thread is only 3 mm deep, and a longer screw bottoms out before it clamps the disk.
+   - Feed both motor cables through the slanted window, then screw the bracket to the **encoder side** of the motor (bolt circle 26 mm) with four M3x8. The cable exit lies between two screw holes, like the window; turn the motor in 90° steps until both line up.
+   - Screw the disk to the **turning side** (bolt circle 30 mm) with four M3x6. Swing the rod aside to reach them. The heads sit in 6.5 mm wide counterbores (head 5.5 mm) and end 2.7 mm below the disk surface. **Do not use longer screws:** the thread is only 3 mm deep, and a longer screw bottoms out before it clamps the disk.
    - Fix the bracket at the **edge of the table** with a screw clamp on the flat foot, with the motor and disk overhanging. The motor axis is only 40 mm above the table, so the rod must be able to swing below the table top.
 
 # 6. Locking the rod
