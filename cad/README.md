@@ -32,7 +32,7 @@ origin at the disk center, X towards the viewer, Y right, Z up, hinge at the top
 | Body | Print with | Notes |
 |---|---|---|
 | `Disk` | marked front face on the bed | No supports. Bearing bore, screw heads and inserts are all reached from the front. |
-| `Rod` | marked front face on the bed | No supports. The three small bosses on the back keep it 1 mm off the disk. |
+| `Rod` | marked front face on the bed | No supports. The collar on the back keeps it 1 mm off the disk. |
 | `DiskRodFixed` | flat back on the bed | No supports. The rod front stands 6 mm above the disk front, as in the bearing variant. Pilot holes at hinge and tip take the marker screws. |
 | `MotorBracket` | foot plate on the bed | No supports. Clamp or screw it at the table edge, so the rod can swing below the table top. |
 
@@ -44,7 +44,7 @@ origin at the disk center, X towards the viewer, Y right, Z up, hinge at the top
 | Disk to motor (rotor side, bolt circle 30 mm) | 4x M3x6 cylinder head. The thread is only 3 mm deep: do not use longer screws. |
 | Bracket to motor (encoder side, bolt circle 26 mm) | 4x M3x8 |
 | Hinge | 2x bearing 623ZZ (3x10x4), M3x20 through rod and bearings, M3 lock nut on the back |
-| Locking the rod | 5x M3 heat-set insert in the disk, 1x M3x10 |
+| Locking the rod | 5x M3 heat-set insert in the disk, 1x M3x10, 2x M3 washer 0.5 mm thick |
 | Tip marker (and hinge marker of `DiskRodFixed`) | sheet-metal screw 2.9 mm |
 
 ## Before printing the disk

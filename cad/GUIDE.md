@@ -78,7 +78,7 @@ The front of the rig points along +X, so use the **Right** view (key 3) to look 
 
 <img src="images/rod_back.png" alt="Rod back" width="60"> <img src="images/motor_bracket_front.png" alt="Bracket front" width="380"> <img src="images/motor_bracket.png" alt="Bracket back" width="380">
 
-*Rod from the back with its three small bosses, and the bracket from the front and from behind.*
+*Rod from the back with the collar around the hinge hole, and the bracket from the front and from behind.*
 
 The bracket has a rectangular window of 20 x 16 mm for the two motor cables with their connectors, and a flat foot of 50 x 60 mm behind the short ribs for a screw clamp.
 
@@ -91,6 +91,7 @@ The bracket has a rectangular window of 20 x 16 mm for the two motor cables with
 | 5 | Screw M3x20, cylinder head | 1 | bearing |
 | 6 | M3 lock nut (with nylon ring) | 1 | bearing |
 | 7 | Screw M3x10, cylinder head | 1 | bearing, for locking |
+| 9 | M3 washer, 7 mm outside, 0.5 mm thick (DIN 125) | 2 | bearing, for locking |
 | | Screw M3x6, cylinder head (disk to motor) | 4 | both |
 | | Screw M3x8 (bracket to motor) | 4 | both |
 | | Sheet-metal screw 2.9 mm, short (marker) | 1 or 2 | bearing 1, one-piece 2 |
@@ -110,19 +111,24 @@ This builds the free-turning rod. Locking it takes one more screw ([section 6](#
 
 <img src="images/hinge_exploded.png" alt="Hinge, exploded" width="760">
 
-*1 disk (cut away around the hinge), 2 inserts, 3 bearings, 4 rod, 5 screw M3x20, 6 lock nut, 7 locking screw M3x10 (only to lock the rod).*
+*1 disk (cut away around the hinge), 2 inserts, 3 bearings, 4 rod, 5 screw M3x20, 6 lock nut, 7 locking screw M3x10 and 9 two washers (both only to lock the rod).*
 
 <img src="images/hinge_section.png" alt="Hinge, section" width="400">
 
-*Section through the finished hinge, front on the right. 8 is the collar on the back of the rod.*
+*Section through the finished hinge with the rod locked, front on the right. 8 is the collar on the back of the rod. For a free rod, 7 and 9 are left out.*
 
-**How the hinge works.** The screw (5) clamps four things into one turning block: the rod (4), its collar (8), the inner rings of both bearings (3) and the nut (6). The outer rings sit in the disk (1). The collar touches only the inner ring, so nothing rubs, and it keeps the rod 1 mm off the disk.
+**How the hinge is held together**
+
+- **Bearings in the disk:** the two bearings (3) are pressed into one bore, 10 mm wide and 8 mm deep, from the front. The printed bore holds their outer rings by friction. At the back they rest on a 1.2 mm floor with a 7 mm hole, so they cannot be pushed through. At the front nothing but the press fit holds them, which is enough because no force pulls the rod away from the disk. If a bore prints too large, a drop of superglue on the outer ring fixes it.
+- **Screw to the bearings:** the M3x20 (5) passes through the 3 mm bores of both inner rings, which fit an M3 screw closely. The lock nut (6) pulls everything on the screw together into one turning block: screw head, rod (4), collar (8), inner ring, inner ring, nut. The rod is held by this clamping alone.
+- **Why it turns freely:** the collar is 5 mm wide and touches only the inner ring. It also keeps the rod 1 mm off the disk. The nut sits inside the 7 mm hole of the floor and also touches only the inner ring.
+- **Locking:** the screw (7) goes through a rod hole and two washers (9) into an insert (2). The washers fill the 1 mm gap, so the rod is not bent. Without them the rod has the full 1 mm of air to the disk.
 
 **Steps**
 
 1. **Inserts (2), only needed to lock the rod.** Lay the disk with the front face up. Press the 5 inserts into the holes around the hinge with a soldering iron at about 220 °C. Push straight and stop when they are flush or slightly below the surface. An insert that stands proud will rub on the rod.
 2. **Bearings (3).** From the front, press the first bearing into the bore until it sits on the floor, then the second until it is flush with the front face. Press on the **outer ring** only, for example with a flat piece of wood or in a vice. Never hammer on the inner ring.
-3. **Rod (4).** Hold the rod with the center line facing you and the three bosses facing the disk. The hinge hole is the middle one of the three holes at the short end.
+3. **Rod (4).** Hold the rod with the center line facing you and the collar facing the disk. The hinge hole is the middle one of the three holes at the short end, the one with the collar.
 4. **Screw (5).** Push the M3x20 through the hinge hole of the rod, through the collar and both bearings.
 5. **Nut (6).** Fit the lock nut from the back and tighten it against the inner ring until the rod has no play along the screw. Firm is enough.
 6. **Check.** Flick the rod. It should swing freely for several seconds and stay parallel to the disk. If it stops quickly, see [section 8](#8-if-something-does-not-fit).
@@ -149,14 +155,15 @@ The rod has a locking hole 12 mm on each side of the hinge: the **tail hole** at
 | 180° (rod points at the disk center) | inner hole | the one towards the center |
 
 1. Turn the rod to the angle you want, until a rod hole sits over an insert.
-2. Screw in the M3x10 (7) and tighten it lightly. The boss under the hole has 0.2 mm of air to the disk, so the screw bends the rod by that much. This is intended.
-3. For the best repeatability, push the rod in the same direction every time while tightening.
+2. Slide two M3 washers (9) between rod and disk, over the insert. Together they are 1 mm thick and fill the gap.
+3. Screw the M3x10 (7) through the rod hole and the washers into the insert and tighten it lightly.
+4. For the best repeatability, push the rod in the same direction every time while tightening.
 
 The short lines next to the inserts mark the 45° steps; the rod's center line points at one of them.
 
 The expected accuracy is about ±0.5°: the rod holes are 3.2 mm for a 3 mm screw, 12 mm from the hinge. This is an estimate from the dimensions, not yet measured. Use the one-piece variant when the angle must be certain.
 
-To free the rod again, remove the locking screw.
+To free the rod again, remove the locking screw and the two washers.
 
 # 7. The one-piece part
 Nothing to assemble: screw it to the motor like the disk, and turn a marker screw into the two small holes at the hinge and at the rod tip.
