@@ -55,7 +55,6 @@ After printing, weigh disk and rod, enter the values in `MEASURED_MASS` at the t
 | Tip marker (and hinge marker of `DiskRodFixed`) | sheet-metal screw 2.9 mm |
 
 ## Before printing the disk
-- Measure the larger motor connector; it must pass the cable window in the bracket (`conn_w` x `conn_h`, 20 x 16 mm).
-- Measure the heat-set inserts and set `insert_hole_d` and `insert_hole_h`.
+- Check the heat-set inserts: the holes fit the standard M3 insert (4.6 mm outside, 5.7 mm long). For another size set `insert_hole_d` and `insert_hole_h`.
 - Printed holes come out slightly small. If the bearings do not press in by hand, raise `bearing_fit` by 0.1 mm.
 - The disk is not balanced yet; the hinge side is heavier. This does not matter for the fixed-rod camera test.
