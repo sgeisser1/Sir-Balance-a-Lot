@@ -53,6 +53,14 @@ SBAL_MODEL=test_rig uv run isaaclab zero_agent --task Sbal-Disk-Rod --num_envs 1
 SBAL_MODEL=test_rig uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod
 ```
 
+To watch one trained test rig up close and record it (the video goes to `logs/rsl_rl/disk_rod/<run>/videos/play/`; `moviepy` is only needed for the recording):
+
+```bash
+SBAL_MODEL=test_rig uv run --with 'moviepy<2' isaaclab play --rl_library rsl_rl --task Sbal-Disk-Rod \
+    --checkpoint latest --num_envs 1 --viz newton_gl --video --video_length 1000 \
+    "env.sim.default_visualizer_cfg.eye=[0.28,-0.14,0.58]" "env.sim.default_visualizer_cfg.lookat=[0.0,0.0,0.53]"
+```
+
 The test rig's masses are estimates until the printed parts are weighed. Its disk is not balanced and its rod is not uniform, so `test_dynamics.py` and `compare` only apply to `bench`: the equations of motion do not describe the test rig exactly.
 
 ## Randomization
