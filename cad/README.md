@@ -20,6 +20,7 @@ urdf/disk_rod.urdf  bearing variant for the Isaac Lab simulation, with meshes in
 images/*.png        pictures for this page and the guide
 GUIDE.md            how to view, print and assemble the two variants
 BOM.md              parts list and the checks to do before printing
+test_rig_guide.pdf  parts list and guide as one PDF, for printing
 ```
 
 ## Changing the model
