@@ -1,5 +1,7 @@
 # CAD: first test rig
 Parametric FreeCAD model (made with FreeCAD 0.21) of a small 3D-printed disk and rod for the iPower GM4108H with encoder.
+Viewing, printing and assembly are described step by step in the [guide](GUIDE.md).
+
 ![Assembly](images/assembly.png)
 
 One disk and one rod cover two tests:
@@ -18,7 +20,8 @@ A third, one-piece part gives a ground truth without any play:
 ```text
 test_rig.FCStd      the model; all dimensions are in the spreadsheet "Params"
 print/*.stl         parts in print orientation, exported from the model
-images/*.png        views of the single parts
+images/*.png        pictures for this page and the guide
+GUIDE.md            how to view, print and assemble the three variants
 ```
 
 ## Changing the model
@@ -45,8 +48,8 @@ origin at the disk center, X towards the viewer, Y right, Z up, hinge at the top
 |---|---|
 | Disk to motor (rotor side, bolt circle 30 mm) | 4x M3x6 cylinder head. The thread is only 3 mm deep: do not use longer screws. |
 | Bracket to motor (encoder side, bolt circle 26 mm) | 4x M3x8 |
-| Hinge | 2x bearing 623ZZ (3x10x4), M3x20 through rod and bearings, M3 nut on the back |
-| Index (fixed rod) | 8x M3 heat-set insert in the disk, 1x M3x8 |
+| Hinge | 2x bearing 623ZZ (3x10x4), M3x20 through rod and bearings, M3 lock nut on the back |
+| Index (fixed rod) | 8x M3 heat-set insert in the disk, 1x M3x10 |
 | Tip marker (and hinge marker of `DiskRodFixed`) | sheet-metal screw 2.9 mm |
 
 ## Before printing the disk
