@@ -1,0 +1,38 @@
+# First 3D-printed test rig, bearing variant. Geometry from cad/test_rig.FCStd.
+# Masses are the estimates of cad/export_urdf.py (CAD volume, PLA density, fill factor, typical
+# hardware masses) and must match cad/urdf/disk_rod.urdf: run the export again when they change.
+# Friction, rotor inertia and cogging are placeholders until measured.
+#
+# The home-made simulation assumes a uniform, balanced disk and a uniform rod hinged at its end.
+# The CAD model has neither: the hinge side of the disk is heavier, and the rod's center of mass
+# is 38 mm from the hinge, not L/2 = 50 mm. The URDF holds the exact values.
+simulation:
+  dt: 0.01
+  duration: 10.0
+
+environment:
+  gravity: 9.81
+
+initial_state:  # All states are in radians
+  alpha_radian: 0.0  # Initial angle of the disk
+  alpha_dot: 0.0  # Initial angular velocity of the disk
+  beta_radian: 0.1  # Initial angle of the rod
+  beta_dot: 0.0  # Initial angular velocity of the rod
+
+disk:
+  mass: 0.053917  # kg, with bearings, inserts and motor screws
+  radius: 0.06 # m
+  position_joint: 0.05 # m (radial distance from center to joint where rod is attached)
+  friction_alpha: 0.0001 # Viscous friction of the disk bearing, Nms/rad
+  friction_coulomb_alpha: 0.002 # Coulomb friction of motor and disk bearing, Nm
+  torque_max: 0.2 # Nm, largest motor torque in either direction
+  rotor_inertia: 0.00005 # kg*m^2, inertia of the motor rotor, added to the disk
+  cogging_torque: 0.01 # Nm, amplitude of the motor's cogging torque
+  cogging_periods: 264 # cogging bumps per turn; count them by hand on the real motor
+
+rod:
+  mass: 0.00778272 # kg, with hinge screw, lock nut and marker screw
+  length: 0.1 # m, hinge to marker screw
+  position_joint: 0.0 # m (hinge at the end of the rod)
+  friction_beta: 0.00001 # Viscous friction of the rod bearing, Nms/rad
+  friction_coulomb_beta: 0.0002 # Coulomb friction of the rod bearing, Nm

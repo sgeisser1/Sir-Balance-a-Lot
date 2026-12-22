@@ -40,6 +40,21 @@ uv run ruff check .                                                # lint
 Add `--viz newton_gl` to open a viewer window, or `--viz none` to run without one.
 Training logs go to `logs/`, animations to `outputs/`; neither is in Git.
 
+## Models
+The environment variable `SBAL_MODEL` selects the robot (see `src/sbal_isaac/robot_cfg.py`):
+
+| `SBAL_MODEL` | URDF | System config |
+|---|---|---|
+| `bench` (default) | `src/sbal_isaac/assets/disk_rod.urdf`, simple shapes from `make_urdf.py` | `configs/system/disk_rod_bench.yml` |
+| `test_rig` | `cad/urdf/disk_rod.urdf`, the 3D-printed test rig exported from FreeCAD ([cad/README.md](../cad/README.md)) | `configs/system/disk_rod_test_rig.yml` |
+
+```bash
+SBAL_MODEL=test_rig uv run isaaclab zero_agent --task Sbal-Disk-Rod --num_envs 16 --viz newton_gl
+SBAL_MODEL=test_rig uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod
+```
+
+The test rig's masses are estimates until the printed parts are weighed. Its disk is not balanced and its rod is not uniform, so `test_dynamics.py` and `compare` only apply to `bench`: the equations of motion do not describe the test rig exactly.
+
 ## Randomization
 All ranges are in one block at the top of `src/sbal_isaac/env_cfg.py`, switched off by default, each with a first value to try. The values they scale are in `configs/system/disk_rod_bench.yml`.
 Single values can also be changed for one run from the command line (see [Hydra](../documentation/hydra.md)), e.g. a camera delay of 10 ms:
