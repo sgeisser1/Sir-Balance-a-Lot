@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Our own action, observation, reward and termination terms.
+"""Our own action, observation, event, reward and termination terms.
 
 Angles only enter through sine and cosine, so nothing jumps at +-pi and the
 disk may turn as often as it likes.
@@ -47,6 +47,34 @@ def joint_pos_sin_cos(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torc
     return torch.cat([torch.sin(joint_pos), torch.cos(joint_pos)], dim=1)
 
 
+def reset_some_to_hanging(
+    env: ManagerBasedRLEnv, env_ids: torch.Tensor, share: float, asset_cfg: SceneEntityCfg
+) -> None:
+    """Start a share of the resetting robots hanging at rest: hinge at the bottom, rod straight down.
+
+    This is how the real rig rests, ``alpha = pi`` and ``beta = 0``. Place this event after the
+    random resets: it overwrites their state for the chosen robots.
+
+    Args:
+        env: The environment.
+        env_ids: The environments that are being reset.
+        share: Share of these environments that start hanging, 0 to 1.
+        asset_cfg: The robot with the disk joint first and the rod joint second.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    if isinstance(env_ids, slice):  # the first reset names all environments as a slice
+        env_ids = torch.arange(env.num_envs, device=env.device)[env_ids]
+    chosen = env_ids[torch.rand(len(env_ids), device=env_ids.device) < share]
+    if len(chosen) == 0:
+        return
+    joint_pos = torch.zeros(len(chosen), 2, device=env.device)
+    joint_pos[:, 0] = torch.pi
+    asset.write_joint_position_to_sim_index(position=joint_pos, joint_ids=asset_cfg.joint_ids, env_ids=chosen)
+    asset.write_joint_velocity_to_sim_index(
+        velocity=torch.zeros_like(joint_pos), joint_ids=asset_cfg.joint_ids, env_ids=chosen
+    )
+
+
 def upright(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """Reward how upright the sum of the selected joint angles is.
 
@@ -84,6 +112,32 @@ def standing(env: ManagerBasedRLEnv, angle_scale: float, speed_scale: float, ass
     angle = torch.atan2(torch.sin(angle_sum), torch.cos(angle_sum))  # wrapped to (-pi, pi]
     speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids].sum(dim=1)
     return torch.exp(-((angle / angle_scale) ** 2) - (speed / speed_scale) ** 2)
+
+
+def standing_centered(
+    env: ManagerBasedRLEnv, angle_scale: float, speed_scale: float, disk_angle_scale: float, asset_cfg: SceneEntityCfg
+) -> torch.Tensor:
+    """Reward a standing rod for having its hinge on top of the disk.
+
+    The rod can stand upright at any disk angle. This term is ``standing`` times a peak around
+    ``alpha = 0``, so it only counts while the rod stands and then pulls the hinge to the top.
+
+    Args:
+        env: The environment.
+        angle_scale: Deviation of the rod from upright at which the reward has dropped to 37 % [rad].
+        speed_scale: Angular speed of the rod at which the reward has dropped to 37 % [rad/s].
+        disk_angle_scale: Disk angle at which the reward has dropped to 37 % [rad].
+        asset_cfg: The robot with the disk joint first and the rod joint second.
+
+    Returns:
+        ``standing * exp(-(alpha / disk_angle_scale)^2)``: 1 when the rod stands still with the hinge
+        on top, close to 0 when the rod does not stand or the hinge is off to the side.
+        Shape ``(num_envs,)``.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    alpha = asset.data.joint_pos.torch[:, asset_cfg.joint_ids][:, 0]  # first selected joint: the disk
+    alpha = torch.atan2(torch.sin(alpha), torch.cos(alpha))  # wrapped to (-pi, pi]
+    return standing(env, angle_scale, speed_scale, asset_cfg) * torch.exp(-((alpha / disk_angle_scale) ** 2))
 
 
 def rod_energy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:

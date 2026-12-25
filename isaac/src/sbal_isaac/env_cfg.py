@@ -30,7 +30,16 @@ from isaaclab.utils.noise import GaussianNoiseCfg
 from isaaclab.visualizers import VisualizerCfg
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
-from .mdp import MotorTorqueActionCfg, camera_rod_state, joint_pos_sin_cos, pendulum_energy, standing, upright
+from .mdp import (
+    MotorTorqueActionCfg,
+    camera_rod_state,
+    joint_pos_sin_cos,
+    pendulum_energy,
+    reset_some_to_hanging,
+    standing,
+    standing_centered,
+    upright,
+)
 from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
 
 TORQUE_MAX: float = SYSTEM_CONFIG["disk"]["torque_max"]
@@ -46,6 +55,8 @@ ROD_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The rod's inertia follows its 
 DISK_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The disk's inertia follows its mass.
 FRICTION_RANGE = (1.0, 1.0)  # x; try (0.3, 3.0). Viscous and Coulomb friction of both bearings.
 ROTOR_INERTIA_RANGE = (1.0, 1.0)  # x; try (0.5, 2.0)
+# Start state
+HANGING_START_SHARE = 0.10  # share of episodes that start hanging at rest (alpha = pi, beta = 0), as the real rig rests
 # Motor, drawn at every reset
 TORQUE_GAIN_RANGE = (1.0, 1.0)  # x; try (0.9, 1.1). Real torque / commanded torque.
 COGGING_RANGE = (0.0, 0.0)  # x; try (0.5, 1.5). Cogging torque amplitude; 0 means no cogging.
@@ -188,6 +199,10 @@ class EventCfg:
         mode="reset",
         params={"asset_cfg": ROD, "position_range": (-math.pi, math.pi), "velocity_range": (-0.5, 0.5)},
     )
+    # ... but a share of the episodes starts exactly where the real rig rests. Must come last.
+    reset_hanging = EventTerm(
+        func=reset_some_to_hanging, mode="reset", params={"share": HANGING_START_SHARE, "asset_cfg": BOTH}
+    )
 
 
 @configclass
@@ -199,6 +214,18 @@ class RewardsCfg:
     # rod stands: upright in the world within about 5 deg and nearly at rest, whatever the disk angle
     rod_standing = RewTerm(
         func=standing, weight=0.5, params={"angle_scale": math.radians(5), "speed_scale": 1.0, "asset_cfg": BOTH}
+    )
+    # rod stands AND the hinge is on top of the disk, within about 15 deg. Without this the rod
+    # often stands with the disk turned to the side: hinge_on_top is nearly flat around alpha = 0.
+    rod_standing_centered = RewTerm(
+        func=standing_centered,
+        weight=0.5,
+        params={
+            "angle_scale": math.radians(5),
+            "speed_scale": 1.0,
+            "disk_angle_scale": math.radians(15),
+            "asset_cfg": BOTH,
+        },
     )
     # rod has the energy of standing upright at rest: 0 hanging, 1 when the swing is high enough
     # to reach the top. Unlike rod_upright it does not drop while the rod swings back through the bottom.

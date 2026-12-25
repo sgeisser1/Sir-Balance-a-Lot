@@ -26,6 +26,7 @@ def env():
     cfg.sim.device = "cpu"
     for reset in (cfg.events.reset_disk, cfg.events.reset_rod):
         reset.params["position_range"] = (-0.3, 0.3)  # start near upright, so the rod falls without torque
+    cfg.events.reset_hanging.params["share"] = 0.0
     cfg.events.rod_mass.params["mass_distribution_params"] = ROD_MASS_RANGE
     cfg.events.friction.params["friction_distribution_params"] = FRICTION_RANGE
     cfg.actions.motor_torque.gain_range = TORQUE_GAIN_RANGE
@@ -118,6 +119,36 @@ def test_energy_reward(env) -> None:
     reward = mdp.pendulum_energy(unwrapped, asset_cfg)
     assert torch.allclose(reward[: NUM_ENVS // 2], torch.zeros(NUM_ENVS // 2), atol=1e-4)
     assert torch.allclose(reward[NUM_ENVS // 2 :], torch.ones(NUM_ENVS // 2), atol=1e-4)
+
+
+def test_centered_reward(env) -> None:
+    """A standing rod must earn the centered reward with the hinge on top, and none with the hinge far to the side."""
+    unwrapped = env.unwrapped
+    robot = unwrapped.scene["robot"]
+    env.reset()
+    term = unwrapped.reward_manager.get_term_cfg("rod_standing_centered")
+    joint_pos = torch.zeros(NUM_ENVS, 2)
+    joint_pos[NUM_ENVS // 2 :, DISK] = 1.0  # second half: disk turned by 1 rad, rod still upright in the world
+    joint_pos[NUM_ENVS // 2 :, ROD] = -1.0
+    robot.write_joint_position_to_sim_index(position=joint_pos)
+    robot.write_joint_velocity_to_sim_index(velocity=torch.zeros(NUM_ENVS, 2))
+    reward = mdp.standing_centered(unwrapped, **term.params)
+    assert torch.allclose(reward[: NUM_ENVS // 2], torch.ones(NUM_ENVS // 2), atol=1e-4)
+    assert (reward[NUM_ENVS // 2 :] < 1e-4).all()
+
+
+def test_some_start_hanging(env) -> None:
+    """With a share of 1 every chosen robot must be put at alpha = pi, beta = 0, at rest."""
+    unwrapped = env.unwrapped
+    env.reset()
+    asset_cfg = unwrapped.event_manager.get_term_cfg("reset_hanging").params["asset_cfg"]
+    chosen = torch.arange(NUM_ENVS // 2, device=unwrapped.device)
+    mdp.reset_some_to_hanging(unwrapped, chosen, share=1.0, asset_cfg=asset_cfg)
+    data = robot_data(env)
+    expected = torch.tensor([torch.pi, 0.0]).repeat(len(chosen), 1)
+    assert torch.allclose(data.joint_pos.torch[chosen], expected, atol=1e-5)
+    assert torch.allclose(data.joint_vel.torch[chosen], torch.zeros_like(expected), atol=1e-6)
+    assert not torch.allclose(data.joint_pos.torch[NUM_ENVS // 2 :, DISK], torch.full((NUM_ENVS // 2,), torch.pi))
 
 
 def test_camera_is_delayed(env) -> None:
