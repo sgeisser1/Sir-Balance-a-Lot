@@ -27,6 +27,8 @@ In a first step, we want to get a minimal set of the following to work;
   - [x] RL environment with `sin`/`cos` angle observations
   - [x] Randomize physics and the camera measurement of the rod angle
   - [ ] Train and play a first PPO policy. Open: no balancing with 20 ms or more camera delay; try observation history and previous action
+  - [x] Load the 3D-printed test rig from the FreeCAD export (`SBAL_MODEL=test_rig`)
+  - [ ] Test rig: the rod swings back and forth instead of standing still ([finding](#test-rig-dry-friction-in-the-rod-bearing)). Measure the bearing friction on the real rig
 
 ## RL
 - [x] First RL attempt: Proof-of-concept
@@ -54,6 +56,21 @@ Rebuild the simulation in Isaac Lab 3.0 with the Newton backend (MJWarp solver),
 - The URDF is generated from the system config. Link names (`base`, `disk`, `rod`), joint names (`base_to_disk` = $\alpha$, `disk_to_rod` = $\beta$), axes and zero pose are the contract; a later FreeCAD export keeps them and replaces the file.
 - Angles as in the [conventions](documentation/dynamics.md#conventions). The policy sees $\sin$ and $\cos$ of each angle instead of the angle, so there is no jump at $\pm\pi$.
 - The rod angle is observed the way the camera delivers it: with noise, offset and delay, all randomized. Mass, inertia, friction and motor torque gain are randomized too.
+
+### Test rig: dry friction in the rod bearing
+Finding of 2026-12-25, simulation only, with the policy of a 1000-iteration PPO run on the test rig model.
+- With the friction of `configs/system/disk_rod_test_rig.yml` the rod never stands still: it swings about ±10° at about 6 Hz.
+- The cause is the dry friction of the rod bearing (`friction_coulomb_beta` = 0.0002 Nm), not that of the motor. 200 robots per case, same start states, 8 s:
+
+| Dry friction | Swing more than 3° | Stand still (below 0.5°) | Fell at least once |
+|---|---|---|---|
+| as in the config | 100 % | 0 % | 49 % |
+| none in the motor | 100 % | 0 % | 43 % |
+| none in the rod bearing | 0 % | 100 % | 16 % |
+
+- Likely reason: the rod is light (7.8 g, center of mass 38 mm from the hinge). Gravity turns it with 0.00005 Nm per degree of tilt, so 0.0002 Nm holds it stuck to the disk up to about 4°.
+- The 0.0002 Nm is a placeholder, not a measurement. Next: measure it on the real rig (let the rod swing out and look at how the amplitude decays), then decide on a heavier rod tip.
+- Reproduce one pair of robots as a plot: `SBAL_MODEL=test_rig uv run python -m sbal_isaac.plot_rollout` in `isaac/`.
 
 ### Gymnasium migration
 Goal: expose the sim through the standard Gymnasium `reset` / `step` interface, so that the same env can later be backed by hardware. Only a thin wrapper is needed; `PhysicsEngine`, `DiskRod` and `rk4_step` stay as they are. `RLPipeline` in [rl_pipeline.py](src/sir_balance_a_lot/rl/rl_pipeline.py) already does most of this job, so the work is mostly moving and renaming.
