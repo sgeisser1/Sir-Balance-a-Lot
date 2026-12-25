@@ -70,6 +70,7 @@ Finding of 2026-12-25, simulation only, with the policy of a 1000-iteration PPO 
 
 - Likely reason: the rod is light (7.8 g, center of mass 38 mm from the hinge). Gravity turns it with 0.00005 Nm per degree of tilt, so 0.0002 Nm holds it stuck to the disk up to about 4°.
 - The 0.0002 Nm is a placeholder, not a measurement. Next: measure it on the real rig (let the rod swing out and look at how the amplitude decays), then decide on a heavier rod tip.
+- Update of 2026-12-25: the printed rod weighs only 4 g. The rod now carries an M5 screw with two nuts at its tip (about 5.6 g), and the placeholder is 0.00005 Nm. Gravity then turns the rod with 0.00013 Nm per degree, so it sticks up to about 0.4°. The table above is from before both changes.
 - Reproduce one pair of robots as a plot: `SBAL_MODEL=test_rig uv run python -m sbal_isaac.plot_rollout` in `isaac/`.
 
 ### Gymnasium migration
