@@ -63,6 +63,75 @@ def upright(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     return 0.5 * (1.0 + torch.cos(_angle_sum(env, asset_cfg)))
 
 
+def standing(env: ManagerBasedRLEnv, angle_scale: float, speed_scale: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Reward standing still and upright: a sharp peak, unlike the wide ``upright``.
+
+    With both joints selected, angle and speed are those of the rod in the world
+    (``alpha + beta``), so the disk angle alone does not matter.
+
+    Args:
+        env: The environment.
+        angle_scale: Deviation from upright at which the reward has dropped to 37 % [rad].
+        speed_scale: Angular speed at which the reward has dropped to 37 % [rad/s].
+        asset_cfg: The robot and the joints whose angles and speeds are summed.
+
+    Returns:
+        ``exp(-(angle / angle_scale)^2 - (speed / speed_scale)^2)``: 1 when upright and at rest,
+        close to 0 when tilted or moving. Shape ``(num_envs,)``.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    angle_sum = _angle_sum(env, asset_cfg)
+    angle = torch.atan2(torch.sin(angle_sum), torch.cos(angle_sum))  # wrapped to (-pi, pi]
+    speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids].sum(dim=1)
+    return torch.exp(-((angle / angle_scale) ** 2) - (speed / speed_scale) ** 2)
+
+
+def rod_energy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Return the energy of the rod as a pendulum about its hinge, scaled to 0 hanging and 1 upright.
+
+    ``E = J / 2 * theta_dot^2 + m g l (cos(theta) - 1)`` with the rod angle in the world
+    ``theta = alpha + beta``, the rod's inertia about the hinge ``J``, its mass ``m`` and the
+    distance ``l`` from the hinge to its center of mass. The result is ``1 + E / (2 m g l)``.
+    The motion of the hinge itself is left out, so this is the energy a rod on a resting disk
+    would have. Mass, center of mass and inertia are read from the simulation.
+
+    Args:
+        env: The environment.
+        asset_cfg: The robot with both joints and the rod body selected.
+
+    Returns:
+        0 for hanging at rest, 1 for upright at rest or any motion that just reaches the top,
+        above 1 for a rod that swings over the top. Shape ``(num_envs,)``.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    data = asset.data
+    rod = asset_cfg.body_ids[0]
+    mass = data.body_mass.torch[:, rod]
+    lever = torch.linalg.norm(data.body_com_pos_b.torch[:, rod, 1:], dim=1)  # the hinge axis is x
+    inertia = data.body_inertia.torch[:, rod, 0] + mass * lever**2  # I_xx moved from the center of mass to the hinge
+    height_energy = mass * torch.linalg.norm(data.GRAVITY_VEC_W.torch, dim=1) * lever
+    speed = data.joint_vel.torch[:, asset_cfg.joint_ids].sum(dim=1)
+    energy = 0.5 * inertia * speed**2 + height_energy * (torch.cos(_angle_sum(env, asset_cfg)) - 1.0)
+    return 1.0 + energy / (2.0 * height_energy)
+
+
+def pendulum_energy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Reward the rod for having the energy it needs to stand upright, no more and no less.
+
+    Swinging up means pumping energy into the rod. This reward grows with every higher swing,
+    also while the rod passes the bottom, where ``upright`` drops to 0.
+
+    Args:
+        env: The environment.
+        asset_cfg: The robot with both joints and the rod body selected.
+
+    Returns:
+        ``1 - |rod_energy - 1|``, not below 0: 0 for hanging at rest, 1 at the energy of
+        standing upright, falling again for a rod that spins. Shape ``(num_envs,)``.
+    """
+    return torch.clamp(1.0 - torch.abs(rod_energy(env, asset_cfg) - 1.0), min=0.0)
+
+
 def tilted_beyond(env: ManagerBasedRLEnv, max_angle: float, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """Terminate when the sum of the selected joint angles is further than ``max_angle`` from upright.
 

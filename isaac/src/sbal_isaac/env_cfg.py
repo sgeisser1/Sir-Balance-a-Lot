@@ -3,11 +3,12 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""The balancing task: scene, actions, observations, resets, rewards and terminations.
+"""The swing-up and balancing task: scene, actions, observations, resets, rewards and terminations.
 
 Angles follow documentation/dynamics.md: alpha is the disk angle, beta the rod
 angle relative to the disk, theta = alpha + beta the rod angle in the world.
-Upright is alpha = beta = 0.
+Upright is alpha = beta = 0. An episode starts at any angle, also hanging down, and only
+ends when its time is over: the policy has to swing the rod up and then keep it there.
 
 All randomization ranges are in one block right below the imports.
 """
@@ -29,7 +30,7 @@ from isaaclab.utils.noise import GaussianNoiseCfg
 from isaaclab.visualizers import VisualizerCfg
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
-from .mdp import MotorTorqueActionCfg, camera_rod_state, joint_pos_sin_cos, tilted_beyond, upright
+from .mdp import MotorTorqueActionCfg, camera_rod_state, joint_pos_sin_cos, pendulum_energy, standing, upright
 from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
 
 TORQUE_MAX: float = SYSTEM_CONFIG["disk"]["torque_max"]
@@ -60,6 +61,10 @@ CAMERA_DELAY_STEPS = (0, 0)  # in policy steps of 10 ms, fixed per episode; try 
 DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
 ROD = SceneEntityCfg("robot", joint_names=[ROD_JOINT], preserve_order=True)
 BOTH = SceneEntityCfg("robot", joint_names=[DISK_JOINT, ROD_JOINT], preserve_order=True)
+# Both joints plus the rod body, for terms that also need the rod's mass and inertia.
+BOTH_AND_ROD_BODY = SceneEntityCfg(
+    "robot", joint_names=[DISK_JOINT, ROD_JOINT], body_names=["rod"], preserve_order=True
+)
 
 
 @configclass
@@ -170,16 +175,18 @@ class EventCfg:
         },
     )
 
-    # start near upright, with a random push
+    # start anywhere on the full circle, with a random push: some starts are near upright
+    # (learn to balance), most are not (learn to swing up).
+    # To train balancing only, use (-0.3, 0.3) for both and switch on a "fallen" termination.
     reset_disk = EventTerm(
         func=mdp.reset_joints_by_offset,
         mode="reset",
-        params={"asset_cfg": DISK, "position_range": (-0.3, 0.3), "velocity_range": (-0.5, 0.5)},
+        params={"asset_cfg": DISK, "position_range": (-math.pi, math.pi), "velocity_range": (-0.5, 0.5)},
     )
     reset_rod = EventTerm(
         func=mdp.reset_joints_by_offset,
         mode="reset",
-        params={"asset_cfg": ROD, "position_range": (-0.3, 0.3), "velocity_range": (-0.5, 0.5)},
+        params={"asset_cfg": ROD, "position_range": (-math.pi, math.pi), "velocity_range": (-0.5, 0.5)},
     )
 
 
@@ -189,23 +196,28 @@ class RewardsCfg:
 
     # rod points up in the world: alpha + beta = 0
     rod_upright = RewTerm(func=upright, weight=1.0, params={"asset_cfg": BOTH})
+    # rod stands: upright in the world within about 5 deg and nearly at rest, whatever the disk angle
+    rod_standing = RewTerm(
+        func=standing, weight=0.5, params={"angle_scale": math.radians(5), "speed_scale": 1.0, "asset_cfg": BOTH}
+    )
+    # rod has the energy of standing upright at rest: 0 hanging, 1 when the swing is high enough
+    # to reach the top. Unlike rod_upright it does not drop while the rod swings back through the bottom.
+    rod_energy = RewTerm(func=pendulum_energy, weight=0.5, params={"asset_cfg": BOTH_AND_ROD_BODY})
     # hinge on top of the disk: alpha = 0. Only there the motor needs no torque to hold.
     hinge_on_top = RewTerm(func=upright, weight=0.3, params={"asset_cfg": DISK})
     # use little torque (the term sees the policy output, so 1.0 = TORQUE_MAX)
     torque = RewTerm(func=mdp.action_l2, weight=-0.05)
     # do not spin the disk fast
-    disk_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.001, params={"asset_cfg": DISK})
-    # the rod fell
-    fallen = RewTerm(func=mdp.is_terminated, weight=-2.0)
+    disk_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.002, params={"asset_cfg": DISK})
+    # do not swing the rod fast
+    rod_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.001, params={"asset_cfg": ROD})
 
 
 @configclass
 class TerminationsCfg:
-    """When an episode ends."""
+    """When an episode ends: only when its time is over. A hanging rod is a start, not a failure."""
 
     time_out = DoneTerm(func=mdp.time_out, time_out=True)
-    # the rod is below horizontal
-    rod_fallen = DoneTerm(func=tilted_beyond, params={"max_angle": 0.5 * math.pi, "asset_cfg": BOTH})
 
 
 @configclass

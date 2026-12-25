@@ -5,7 +5,7 @@ import pytest
 import torch
 
 import sbal_isaac  # noqa: F401  (registers the task)
-from sbal_isaac import env_cfg
+from sbal_isaac import env_cfg, mdp
 from sbal_isaac.robot_cfg import SYSTEM_CONFIG
 
 NUM_ENVS = 8
@@ -24,6 +24,8 @@ def env():
     cfg = env_cfg.DiskRodEnvCfg()
     cfg.scene.num_envs = NUM_ENVS
     cfg.sim.device = "cpu"
+    for reset in (cfg.events.reset_disk, cfg.events.reset_rod):
+        reset.params["position_range"] = (-0.3, 0.3)  # start near upright, so the rod falls without torque
     cfg.events.rod_mass.params["mass_distribution_params"] = ROD_MASS_RANGE
     cfg.events.friction.params["friction_distribution_params"] = FRICTION_RANGE
     cfg.actions.motor_torque.gain_range = TORQUE_GAIN_RANGE
@@ -101,6 +103,21 @@ def test_physics_is_randomized(env) -> None:
     low, high = FRICTION_RANGE
     assert rod_friction.min() >= low * nominal * 0.999 and rod_friction.max() <= high * nominal * 1.001
     assert rod_friction.max() - rod_friction.min() > 0
+
+
+def test_energy_reward(env) -> None:
+    """The energy reward must be 0 for a hanging rod and 1 for an upright one, both at rest."""
+    unwrapped = env.unwrapped
+    robot = unwrapped.scene["robot"]
+    env.reset()
+    asset_cfg = unwrapped.reward_manager.get_term_cfg("rod_energy").params["asset_cfg"]
+    joint_pos = torch.zeros(NUM_ENVS, 2)
+    joint_pos[: NUM_ENVS // 2, ROD] = torch.pi  # first half hangs, second half stands
+    robot.write_joint_position_to_sim_index(position=joint_pos)
+    robot.write_joint_velocity_to_sim_index(velocity=torch.zeros(NUM_ENVS, 2))
+    reward = mdp.pendulum_energy(unwrapped, asset_cfg)
+    assert torch.allclose(reward[: NUM_ENVS // 2], torch.zeros(NUM_ENVS // 2), atol=1e-4)
+    assert torch.allclose(reward[NUM_ENVS // 2 :], torch.ones(NUM_ENVS // 2), atol=1e-4)
 
 
 def test_camera_is_delayed(env) -> None:
