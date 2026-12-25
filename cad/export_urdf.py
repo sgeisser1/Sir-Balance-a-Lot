@@ -36,7 +36,8 @@ PLA_DENSITY = 1240.0  # [kg/m^3], solid PLA
 # Printed mass / solid mass, estimated for 3 walls and 25 % infill. Thin parts are mostly walls.
 FILL = {"disk": 0.55, "rod": 0.80}
 # Weighed mass of the printed part without hardware [kg]. None: use the estimate above.
-MEASURED_MASS: dict[str, float | None] = {"disk": None, "rod": None}
+# Disk: 46 g weighed with its five inserts. Rod: 4 g, weighed before the tip hole grew to M5.
+MEASURED_MASS: dict[str, float | None] = {"disk": 0.0445, "rod": 0.004}
 
 # Typical hardware masses [kg], treated as point masses.
 MASS_BEARING = 0.6e-3  # 623ZZ
@@ -44,7 +45,9 @@ MASS_INSERT = 0.3e-3  # M3 heat-set insert
 MASS_SCREW_M3X6 = 0.45e-3
 MASS_SCREW_M3X20 = 1.2e-3
 MASS_LOCK_NUT = 0.4e-3
-MASS_MARKER_SCREW = 0.4e-3
+# Weight at the rod tip: M5x16 hex screw (3.4 g) with two M5 nuts (1.1 g each), from steel volumes. Weigh yours.
+MASS_TIP_WEIGHT = 5.6e-3
+TIP_WEIGHT_OFFSET = 6.0  # [mm] its center of mass in front of the rod face
 MASS_MOTOR = 0.137  # GM4108H with encoder, from the data sheet
 
 MESH_TOLERANCE = 0.05  # [mm]
@@ -245,7 +248,7 @@ def main() -> None:
             printed_part(rod_shape, "rod"),
             point(MASS_SCREW_M3X20, (-2.5, 0, 0)),
             point(MASS_LOCK_NUT, (-gap - 10, 0, 0)),
-            point(MASS_MARKER_SCREW, (rod_t, 0, length)),
+            point(MASS_TIP_WEIGHT, (rod_t + TIP_WEIGHT_OFFSET, 0, length)),
         ]
     )
 

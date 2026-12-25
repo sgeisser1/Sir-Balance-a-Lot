@@ -37,7 +37,7 @@ Disk and rod are one print. The rod front face stands 6 mm above the disk front 
 <img src="images/disk_rod_fixed.png" alt="One piece, front" width="300"> <img src="images/disk_rod_fixed_back.png" alt="One piece, back" width="300">
 
 ## Marks on both variants
-A calibration point at the disk center and at 90°, 180° and 270° on the hinge radius, fine lines from each point to the center, a fine center line along the rod, and a hole at the rod tip for a marker screw. The fourth point of the cross is the hinge itself.
+A calibration point at the disk center and at 90°, 180° and 270° on the hinge radius, fine lines from each point to the center, a fine center line along the rod, and a hole at the rod tip: for a marker screw in the one-piece part, for the M5 tip weight in the bearing variant. The fourth point of the cross is the hinge itself.
 
 # 2. Viewing the variants in FreeCAD
 There is **one file** for everything: open `cad/test_rig.FCStd` (FreeCAD 0.21 or newer). The variants are objects in the model tree on the left, shown or hidden with the **space bar**.
@@ -94,7 +94,8 @@ The bracket has a window of 14 x 9 mm for the two motor cables (their connectors
 | 9 | M3 washer, 7 mm outside, 0.5 mm thick (DIN 125) | 2 | bearing, for locking |
 | | Screw M3x6, cylinder head (disk to motor) | 4 | both |
 | | Screw M3x8 (bracket to motor) | 4 | both |
-| | Marker screw: sheet-metal screw 2.9 mm or M3; at most 5 mm long in the rod of the bearing variant | 1 or 2 | bearing 1, one-piece 2 |
+| | Tip weight: screw M5x16 with 2 nuts M5 | 1 | bearing |
+| | Marker screw: sheet-metal screw 2.9 mm or M3 | 2 | one-piece |
 | | Screw clamp, or 2 wood screws up to 4 mm (bracket to table) | 1 | both |
 
 # 4. Printing
@@ -133,7 +134,7 @@ This builds the free-turning rod. Locking it takes one more screw ([section 6](#
 4. **Screw (5).** Push the M3x20 through the hinge hole of the rod, through the collar and both bearings.
 5. **Nut (6).** Fit the lock nut from the back and tighten it against the inner ring until the rod has no play along the screw. Firm is enough.
 6. **Check.** Flick the rod. It should swing freely for several seconds and stay parallel to the disk. If it stops quickly, see [section 8](#8-if-something-does-not-fit).
-7. **Marker.** Turn the marker screw into the hole at the rod tip. It must not stick out at the back, or it hits the disk when the rod swings over it.
+7. **Tip weight.** Put two M5 nuts on the M5 screw and turn the screw into the hole at the rod tip from the front; it cuts its own thread. Stop when it is flush with the back of the rod: if it sticks out, it hits the disk when the rod swings over it. Then tighten the first nut against the rod and the second against the first. The screw head is the tip marker.
 8. **Motor and bracket.** Do this after the hinge, because the nut is easier to reach with the disk on the bench.
 
 <img src="images/motor_exploded.png" alt="Motor, exploded" width="760">

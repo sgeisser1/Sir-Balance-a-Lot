@@ -54,7 +54,8 @@ After printing, weigh disk and rod, enter the values in `MEASURED_MASS` at the t
 | Bracket to motor (encoder side, bolt circle 26 mm) | 4x M3x8 |
 | Hinge | 2x bearing 623ZZ (3x10x4), M3x20 through rod and bearings, M3 lock nut on the back |
 | Locking the rod | 5x M3 heat-set insert in the disk, 1x M3x10, 2x M3 washer 0.5 mm thick |
-| Tip marker (and hinge marker of `DiskRodFixed`) | sheet-metal screw 2.9 mm |
+| Tip weight and tip marker of `Rod` | M5x16 with 2 nuts M5, turned into the 4.5 mm hole from the front, flush at the back |
+| Tip and hinge marker of `DiskRodFixed` | sheet-metal screw 2.9 mm |
 
 ## Before printing the disk
 - Check the heat-set inserts: the holes fit the standard M3 insert (4.6 mm outside, 5.7 mm long). For another size set `insert_hole_d` and `insert_hole_h`.
