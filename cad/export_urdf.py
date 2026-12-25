@@ -27,6 +27,7 @@ from pathlib import Path
 import FreeCAD as App
 import MeshPart
 import numpy as np
+import Part
 
 CAD_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path(App.ActiveDocument.FileName).parent
 MODEL = CAD_DIR / "test_rig.FCStd"
@@ -48,6 +49,10 @@ MASS_LOCK_NUT = 0.4e-3
 # Weight at the rod tip: M5x16 hex screw (3.4 g) with two M5 nuts (1.1 g each), from steel volumes. Weigh yours.
 MASS_TIP_WEIGHT = 5.6e-3
 TIP_WEIGHT_OFFSET = 6.0  # [mm] its center of mass in front of the rod face
+# Shape of the tip weight in the pictures only [mm]; the physics uses the point mass above.
+TIP_SCREW_D, TIP_SCREW_LENGTH = 5.0, 16.0
+TIP_HEX_WIDTH = 8.0  # across the flats, screw head and nuts
+TIP_HEAD_H, TIP_NUT_H, TIP_NUTS = 3.5, 4.0, 2
 MASS_MOTOR = 0.137  # GM4108H with encoder, from the data sheet
 
 MESH_TOLERANCE = 0.05  # [mm]
@@ -62,6 +67,7 @@ URDF_TEMPLATE = """\
   <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
   <material name="blue"><color rgba="0.2 0.5 0.9 1"/></material>
   <material name="dark"><color rgba="0.2 0.2 0.2 1"/></material>
+  <material name="steel"><color rgba="0.75 0.75 0.78 1"/></material>
 
   <!-- base: motor and bracket, fixed in the world. Its origin is the disk center on the motor face. -->
   <link name="base">
@@ -105,7 +111,7 @@ URDF_TEMPLATE = """\
     <axis xyz="1 0 0"/>
   </joint>
 
-  <!-- rod: printed rod with hinge screw, lock nut and marker screw. Its origin is the hinge. -->
+  <!-- rod: printed rod with hinge screw, lock nut and tip weight. Its origin is the hinge. -->
   <link name="rod">
     <inertial>
       <origin xyz="{rod_com}"/>
@@ -115,6 +121,10 @@ URDF_TEMPLATE = """\
     <visual>
       <geometry><mesh filename="meshes/rod.obj"/></geometry>
       <material name="blue"/>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/tip_weight.obj"/></geometry>
+      <material name="steel"/>
     </visual>
   </link>
 
@@ -160,6 +170,31 @@ def combine(bodies: list[tuple[float, np.ndarray, np.ndarray]]) -> tuple[float, 
 def point(mass: float, position_mm: tuple[float, float, float]) -> tuple[float, np.ndarray, np.ndarray]:
     """Return a point mass at a position given in millimetres."""
     return mass, np.array(position_mm) * 1e-3, np.zeros((3, 3))
+
+
+def tip_weight_shape(rod_t: float, length: float):
+    """Return the M5 screw with its nuts as a shape in the rod frame, in millimetres.
+
+    The screw is flush with the back of the rod (x = 0), the nuts sit against its front face.
+
+    Args:
+        rod_t: Thickness of the rod [mm].
+        length: Distance from the hinge to the tip hole [mm].
+    """
+
+    def hexagon(x: float, height: float):
+        radius = TIP_HEX_WIDTH / math.sqrt(3)  # corner radius of a hexagon with this width across the flats
+        corners = [
+            App.Vector(x, radius * math.cos(i * math.pi / 3), length + radius * math.sin(i * math.pi / 3))
+            for i in range(7)
+        ]
+        return Part.Face(Part.makePolygon(corners)).extrude(App.Vector(height, 0, 0))
+
+    screw = Part.makeCylinder(TIP_SCREW_D / 2, TIP_SCREW_LENGTH, App.Vector(0, 0, length), App.Vector(1, 0, 0))
+    parts = [hexagon(TIP_SCREW_LENGTH, TIP_HEAD_H)] + [hexagon(rod_t + i * TIP_NUT_H, TIP_NUT_H) for i in range(TIP_NUTS)]
+    for part in parts:
+        screw = screw.fuse(part)
+    return screw.removeSplitter()
 
 
 def write_mesh(shape, path: Path) -> None:
@@ -256,6 +291,7 @@ def main() -> None:
     write_mesh(base_shape, OUTPUT_DIR / "meshes" / "base.obj")
     write_mesh(disk_shape, OUTPUT_DIR / "meshes" / "disk.obj")
     write_mesh(rod_shape, OUTPUT_DIR / "meshes" / "rod.obj")
+    write_mesh(tip_weight_shape(rod_t, length), OUTPUT_DIR / "meshes" / "tip_weight.obj")
 
     bracket_mass = doc.MotorBracket.Shape.Volume * 1e-9 * PLA_DENSITY * FILL["disk"]
     mesh_hash = hashlib.sha1(b"".join(f.read_bytes() for f in sorted((OUTPUT_DIR / "meshes").glob("*.obj")))).hexdigest()
