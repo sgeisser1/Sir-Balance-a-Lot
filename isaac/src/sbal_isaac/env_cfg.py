@@ -33,6 +33,7 @@ from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 from .mdp import (
     MotorTorqueActionCfg,
     camera_rod_state,
+    fell_after_standing,
     joint_pos_sin_cos,
     pendulum_energy,
     reset_some_to_hanging,
@@ -44,6 +45,15 @@ from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
 
 TORQUE_MAX: float = SYSTEM_CONFIG["disk"]["torque_max"]
 """Largest motor torque [Nm]."""
+
+# ----------------------------------------------------------------------------
+# Letting a standing rod fall ends the episode and costs a penalty.
+# To switch it off, set FALL_PENALTY to 0 and FALLEN_ANGLE to math.pi (never reached).
+# ----------------------------------------------------------------------------
+STANDS_ANGLE = math.radians(10)  # the rod is up within this angle from upright
+STANDS_TIME = 0.5  # [s] the rod must stay up this long to count as standing
+FALLEN_ANGLE = math.radians(45)  # a rod that stood has fallen beyond this angle
+FALL_PENALTY = 5.0  # subtracted once when a standing rod falls
 
 # ----------------------------------------------------------------------------
 # Randomization: change the ranges here. Only the friction is randomized for now;
@@ -238,13 +248,25 @@ class RewardsCfg:
     disk_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.002, params={"asset_cfg": DISK})
     # do not swing the rod fast
     rod_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.001, params={"asset_cfg": ROD})
+    # a rod that stood must not fall: once, when the episode ends by "rod_fell". Unlike the other
+    # terms this one is not multiplied by the step time, so the weight is the whole penalty.
+    # Standing earns up to 2.8 per second, so 5 is worth about 2 s of standing.
+    rod_fell = RewTerm(func=mdp.terminated_penalty, weight=-FALL_PENALTY)
 
 
 @configclass
 class TerminationsCfg:
-    """When an episode ends: only when its time is over. A hanging rod is a start, not a failure."""
+    """When an episode ends: when its time is over, or when a rod that already stood falls.
+
+    A hanging rod is a start, not a failure: before the rod has stood, nothing ends the episode.
+    """
 
     time_out = DoneTerm(func=mdp.time_out, time_out=True)
+    # the rod stood (within STANDS_ANGLE for STANDS_TIME) and is now further than FALLEN_ANGLE from upright
+    rod_fell = DoneTerm(
+        func=fell_after_standing,
+        params={"up_angle": STANDS_ANGLE, "up_time": STANDS_TIME, "fall_angle": FALLEN_ANGLE, "asset_cfg": BOTH},
+    )
 
 
 @configclass

@@ -23,7 +23,7 @@ from isaaclab.utils.math import sample_uniform
 if TYPE_CHECKING:
     from isaaclab.assets import Articulation
     from isaaclab.envs import ManagerBasedRLEnv
-    from isaaclab.managers import ObservationTermCfg
+    from isaaclab.managers import ObservationTermCfg, TerminationTermCfg
 
 
 def _angle_sum(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
@@ -198,6 +198,50 @@ def tilted_beyond(env: ManagerBasedRLEnv, max_angle: float, asset_cfg: SceneEnti
         True where the limit is exceeded, shape ``(num_envs,)``.
     """
     return torch.cos(_angle_sum(env, asset_cfg)) < torch.cos(torch.tensor(max_angle))
+
+
+class fell_after_standing(ManagerTermBase):
+    """Terminate when a rod that already stood falls over.
+
+    A rod counts as standing once it has stayed within ``up_angle`` of upright for ``up_time``
+    without a break. From then on the episode ends as soon as the rod is further than
+    ``fall_angle`` from upright. A rod that has not stood yet never ends the episode, so
+    swinging up may take as long as it needs.
+
+    Returns True where the rod fell, shape ``(num_envs,)``.
+    """
+
+    def __init__(self, cfg: TerminationTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        self._steps_up = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)
+        self._has_stood = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+
+    def reset(self, env_ids=None) -> None:
+        """Forget that the rod stood, for the given environments (all if None)."""
+        ids = slice(None) if env_ids is None else env_ids
+        self._steps_up[ids] = 0
+        self._has_stood[ids] = False
+
+    def __call__(
+        self, env: ManagerBasedRLEnv, up_angle: float, up_time: float, fall_angle: float, asset_cfg: SceneEntityCfg
+    ) -> torch.Tensor:
+        """Update the memory and report the fallen rods.
+
+        Args:
+            env: The environment.
+            up_angle: The rod is up within this angle from upright [rad].
+            up_time: Time the rod must stay up without a break to count as standing [s].
+            fall_angle: A rod that stood has fallen beyond this angle from upright [rad].
+            asset_cfg: The robot with the disk and the rod joint selected.
+
+        Returns:
+            True where a rod that stood has fallen, shape ``(num_envs,)``.
+        """
+        closeness = torch.cos(_angle_sum(env, asset_cfg))  # 1 upright, -1 hanging
+        is_up = closeness > torch.cos(torch.tensor(up_angle))
+        self._steps_up = torch.where(is_up, self._steps_up + 1, torch.zeros_like(self._steps_up))
+        self._has_stood |= self._steps_up * env.step_dt >= up_time
+        return self._has_stood & (closeness < torch.cos(torch.tensor(fall_angle)))
 
 
 class MotorTorqueAction(JointEffortAction):

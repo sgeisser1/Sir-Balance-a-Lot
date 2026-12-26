@@ -103,9 +103,9 @@ runs, because the reward changed.
   This changes the observations, so it needs a run from scratch.
 - Would the randomized run recover with more iterations or a narrower range, e.g. (0.5, 2.0)?
 - Does ending the episode with a penalty when a rod that already stood falls stop the repeated
-  swing-ups? Idea: count a rod as standing after 0.5 s within 10° of upright, end the episode when
-  it then leaves 45°. A larger `gamma` (0.995) may help too, since the disk creeps for longer than
-  the policy looks ahead (about 1 s).
+  swing-ups? Built in `env_cfg.py` (termination `rod_fell`, penalty 5), not trained yet. A larger
+  `gamma` (0.995) may help too, since the disk creeps for longer than the policy looks ahead
+  (about 1 s).
 
 ## How to add a run
 

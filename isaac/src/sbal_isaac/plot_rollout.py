@@ -44,7 +44,8 @@ def rollout(policy_path: Path, start_deg: tuple[float, float], duration: float) 
     from .robot_cfg import DISK_JOINT, ROD_JOINT
 
     cfg = env_cfg.DiskRodEnvCfg()
-    cfg.scene.num_envs = 2
+    cfg.sim.device = "cpu"
+    cfg.terminations.rod_fell = None  # a falling rod shall show in the plot, not restart the episode
     cfg.sim.device = "cpu"
     env = gym.make("Sbal-Disk-Rod", cfg=cfg).unwrapped
     env.reset()

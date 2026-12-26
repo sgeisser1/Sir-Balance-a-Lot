@@ -84,7 +84,8 @@ def rollout(checkpoint: Path, num_envs: int, duration: float) -> dict[str, np.nd
     cfg = env_cfg.DiskRodEnvCfg()
     cfg.scene.num_envs = num_envs
     cfg.sim.device = "cpu"
-    cfg.episode_length_s = duration + 1.0  # no reset during the measurement
+    cfg.episode_length_s = duration + 1.0  # no reset during the measurement ...
+    cfg.terminations.rod_fell = None  # ... also not when a rod falls: it shall swing up again
     env = gym.make("Sbal-Disk-Rod", cfg=cfg).unwrapped
     env.reset()
     robot = env.scene["robot"]

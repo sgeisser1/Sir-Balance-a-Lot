@@ -1,5 +1,7 @@
 """Test the balancing environment: observations, motor torque and randomization."""
 
+import math
+
 import gymnasium as gym
 import pytest
 import torch
@@ -149,6 +151,44 @@ def test_some_start_hanging(env) -> None:
     assert torch.allclose(data.joint_pos.torch[chosen], expected, atol=1e-5)
     assert torch.allclose(data.joint_vel.torch[chosen], torch.zeros_like(expected), atol=1e-6)
     assert not torch.allclose(data.joint_pos.torch[NUM_ENVS // 2 :, DISK], torch.full((NUM_ENVS // 2,), torch.pi))
+
+
+def test_fallen_rod_ends_episode(env) -> None:
+    """Only a rod that stood before may end the episode by falling, and that costs the penalty."""
+    unwrapped = env.unwrapped
+    robot = unwrapped.scene["robot"]
+    upright = torch.zeros(NUM_ENVS, 2, device=unwrapped.device)
+    sideways = upright.clone()
+    sideways[:, ROD] = math.pi / 2
+    at_rest = torch.zeros_like(upright)
+    no_torque = torch.zeros(NUM_ENVS, 1, device=unwrapped.device)
+
+    def step_from(position: torch.Tensor) -> torch.Tensor:
+        """Place the robots, step once and return the reward."""
+        robot.write_joint_position_to_sim_index(position=position)
+        robot.write_joint_velocity_to_sim_index(velocity=at_rest)
+        return env.step(no_torque)[1]
+
+    # a rod that never stood may lie sideways
+    env.reset()
+    step_from(sideways)
+    assert not unwrapped.termination_manager.get_term("rod_fell").any()
+
+    # hold all rods upright for longer than STANDS_TIME, then drop the first one
+    env.reset()
+    for _ in range(round(env_cfg.STANDS_TIME / unwrapped.step_dt) + 5):
+        step_from(upright)
+    assert not unwrapped.termination_manager.get_term("rod_fell").any()
+    position = upright.clone()
+    position[0] = sideways[0]
+    reward = step_from(position)
+    fell = unwrapped.termination_manager.get_term("rod_fell")
+    assert fell[0] and not fell[1:].any()
+    assert reward[0] < reward[1:].min() - 0.9 * env_cfg.FALL_PENALTY
+
+    # the reset has cleared the memory: the first rod may lie sideways again
+    step_from(position)
+    assert not unwrapped.termination_manager.get_term("rod_fell")[0]
 
 
 def test_camera_is_delayed(env) -> None:
