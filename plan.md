@@ -38,7 +38,7 @@ In a first step, we want to get a minimal set of the following to work;
 ## Hardware
 - [x] What hardware to acquire
 - [x] Design choice, acquisition and assembly
-- [ ] STROBE signal from camera to STM32 for time synchronization (see )Time synchronization: STROBE signal from camera seems to be 1.8V, needs level shifter. Unclear on precision. Needs
+- [ ] STROBE signal from camera to STM32 for time synchronization (see [details](#strobe-signal-for-time-synchronization))
 
 ## Software hygiene
 - [x] Complete `requirements.txt` (torch, tensorboard, tqdm) and drop the unused deps in `setup.py`. Remove remark in `CLAUDE.md` about this.
@@ -52,6 +52,7 @@ In a first step, we want to get a minimal set of the following to work;
 ### STROBE signal for time synchronization
 - Is time synchronization needed if RPi timing seems very consistent?
 - STROBE signal from camera seems to be 1.8V, needs level shifter for STM32 to pick up reliably (see [experiment](/documentation/ov9281_setup.md#6-strobe-logic-level))
+- Measure precision of STROBE with oscilloscope
 
 ## Simulation
 ### Isaac Lab simulation
