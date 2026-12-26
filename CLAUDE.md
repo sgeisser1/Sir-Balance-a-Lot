@@ -33,6 +33,7 @@ It is unclear at this time, how the two directories will be merged, if at all.
 ```
 |-- animations/           # directory for current animations
 |-- documentation/
+    |-- um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf # datasheet for STM32 Nucleo 64 board
 |-- research/
 |-- sir_balance_a_lot/      # placeholder scaffold
 |-- plan.md          # Outline of current scope and to-dos
