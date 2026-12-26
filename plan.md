@@ -36,8 +36,9 @@ In a first step, we want to get a minimal set of the following to work;
 - [ ] How sim-to-real?
 
 ## Hardware
-- [ ] What hardware to acquire
-- [ ] Design choice, acquisition and assembly
+- [x] What hardware to acquire
+- [x] Design choice, acquisition and assembly
+- [ ] STROBE signal from camera to STM32 for time synchronization (see )Time synchronization: STROBE signal from camera seems to be 1.8V, needs level shifter. Unclear on precision. Needs
 
 ## Software hygiene
 - [x] Complete `requirements.txt` (torch, tensorboard, tqdm) and drop the unused deps in `setup.py`. Remove remark in `CLAUDE.md` about this.
@@ -47,6 +48,11 @@ In a first step, we want to get a minimal set of the following to work;
 - [ ] Decide on one package layout; this ties into the `max/` and `stephan/` merge
 
 # Details
+## Hardware
+### STROBE signal for time synchronization
+- Is time synchronization needed if RPi timing seems very consistent?
+- STROBE signal from camera seems to be 1.8V, needs level shifter for STM32 to pick up reliably (see [experiment](/documentation/ov9281_setup.md#6-strobe-logic-level))
+
 ## Simulation
 ### Isaac Lab simulation
 Rebuild the simulation in Isaac Lab 3.0 with the Newton backend (MJWarp solver), next to the home-made one, which stays as the independent reference.

@@ -5,6 +5,8 @@ All blocks are meant to be copy-pasted into an SSH session (`ssh gaffer@gaffer.l
 
 Scripts for experiments or production can be found in `raspberrypi/` directory.
 
+**Wiring the STROBE pin?** It is not safe to assume 3.3 V: see [section 6, STROBE logic level](#6-strobe-logic-level).
+
 ## TL;DR: black picture
 **Root cause (verified on gaffer, 2026-12-22):** the sensor, cable and driver are fine. `rpicam-still` in its default mode returns a black image (mean about 0.3) because it switches from the viewfinder mode to a still-capture mode before the shot. On this sensor that switch yields a black frame, even with a fixed exposure and a 5 s timeout. Add **`--immediate`** (or `--zsl`) and the image is normal. `rpicam-vid` and Picamera2 are not affected.
 
@@ -331,3 +333,74 @@ python3 ~/cam/live.py        # stop with Ctrl+C
 - Pick the final mode: `640x400` in `R8` gives the highest rate (up to 309 fps), `1280x800` gives full field of view (up to 143 fps).
 - Save the chosen exposure, gain and frame duration in a YAML file (as with the other parameters of this project) once they are settled.
 - Log the jitter numbers from `fps.py`, because they feed the latency model for sim-to-real.
+
+## 6. STROBE logic level
+
+**Result:** STROBE is most likely **1.8 V logic**, so it needs a level shifter before it reaches the STM32.
+
+### 6.1 Experiment
+**Question:** what is the high level of STROBE, and can it drive an STM32 input pin directly?
+
+**Setup:** HIOKI DT4256 multimeter between STROBE and GND, camera streaming. Sanity check of the meter: GND to 3V3 reads 3.29 V.
+
+```bash
+rpicam-hello -t 0 --framerate 100 --shutter 32000 --gain 1
+```
+
+The terminal reported `100.01 fps` and `exp 9753.00`: a frame at 100 fps lasts only 10 ms, so the requested 32 ms exposure was capped.
+
+| Measurement | Value |
+|---|---|
+| DC voltage | 0.8 V |
+| AC voltage (true RMS) | 0.98 V |
+| Signal frequency | 100 Hz |
+
+### 6.2 Math
+A DC reading of a pulsing signal is its **average**, not its high level, so one reading is not enough.
+
+Model STROBE as a rectangular pulse train with period $T = 1/f$ that is at $V_{high}$ for a time $t_w$ and at 0 V otherwise. The duty cycle is $D = t_w / T = t_w f$.
+
+The DC reading is the mean over one period:
+
+$$V_{DC} = \frac{1}{T}\int_0^T v(t)\,dt = D\,V_{high}$$
+
+The total RMS value is:
+
+$$V_{RMS} = \sqrt{\frac{1}{T}\int_0^T v(t)^2\,dt} = \sqrt{D}\,V_{high}$$
+
+The AC range removes the mean and reports the RMS of what remains:
+
+$$V_{AC}^2 = V_{RMS}^2 - V_{DC}^2 = D\,(1-D)\,V_{high}^2$$
+
+This gives two equations for the two unknowns $V_{high}$ and $D$. Adding the squares removes the $D^2$ term:
+
+$$V_{DC}^2 + V_{AC}^2 = D\,V_{high}^2 = V_{DC}\,V_{high}$$
+
+Therefore:
+
+$$V_{high} = \frac{V_{DC}^2 + V_{AC}^2}{V_{DC}}, \qquad D = \frac{V_{DC}}{V_{high}}, \qquad t_w = \frac{D}{f}$$
+
+With the measured values:
+
+$$V_{high} = \frac{0.8^2 + 0.98^2}{0.8} \approx 2.0\ \text{V}, \qquad D \approx 0.40, \qquad t_w \approx 4.0\ \text{ms}$$
+
+**Cross-check against the two standard logic levels** (predicted AC reading for the measured 0.8 V DC):
+
+| Assumed $V_{high}$ | $D = V_{DC}/V_{high}$ | Predicted $V_{AC}$ | Measured |
+|---|---|---|---|
+| 1.8 V | 0.44 | 0.89 V | 0.98 V |
+| 3.3 V | 0.24 | 1.41 V | 0.98 V |
+
+**Limits of the method:** it assumes clean edges, a low level of exactly 0 V, and a pulse shape within the meter's AC bandwidth. No error bars were calculated, so treat 2.0 V as an estimate that separates 1.8 V from 3.3 V, not as a precise level.
+
+### 6.3 Conclusion
+- **Level:** the data fits 1.8 V much better than 3.3 V.
+- **STM32:** at a 3.3 V supply, the input is only guaranteed to read "high" above about $0.7 \times V_{DD} = 2.3$ V (check the STM32F446 datasheet). Even the 2.0 V estimate is below that.
+- **Action:** put a one-way level shifter between STROBE and the STM32, for example an SN74LV1T34 powered from 3.3 V, and connect the grounds.
+
+### 6.4 Open: what does the pulse width mean?
+If STROBE were high for the whole exposure, $D$ would be $9.753\ \text{ms} \times 100\ \text{Hz} \approx 0.975$, and the DC reading at 1.8 V about 1.76 V. The measurement says $D \approx 0.40$.
+
+Earlier DC-only readings do not give a consistent width either (0.8 V at 137 fps, 0.5 V at 30 fps with `--shutter 32000`).
+
+So **do not yet assume that the two STROBE edges mark the start and end of the exposure.** Before using STROBE for timestamps, record it with a logic analyser (or STM32 input capture, after the level shifter) at several exposures and frame rates, and find out how the width behaves and which edge is tied to the exposure.
