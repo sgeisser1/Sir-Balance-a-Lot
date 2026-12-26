@@ -46,14 +46,14 @@ TORQUE_MAX: float = SYSTEM_CONFIG["disk"]["torque_max"]
 """Largest motor torque [Nm]."""
 
 # ----------------------------------------------------------------------------
-# Randomization: change the ranges here. Everything is switched off for now;
-# the comment on each line gives a first value to try.
+# Randomization: change the ranges here. Only the friction is randomized for now;
+# for the others, the comment on each line gives a first value to try.
 # "x" ranges multiply the value from the system config; (1.0, 1.0) means exact.
 # ----------------------------------------------------------------------------
 # Physics, drawn once per environment when the simulation starts
 ROD_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The rod's inertia follows its mass.
 DISK_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The disk's inertia follows its mass.
-FRICTION_RANGE = (1.0, 1.0)  # x; try (0.3, 3.0). Viscous and Coulomb friction of both bearings.
+FRICTION_RANGE = (0.3, 3.0)  # x; (1.0, 1.0) switches it off. Viscous and Coulomb friction of both bearings.
 ROTOR_INERTIA_RANGE = (1.0, 1.0)  # x; try (0.5, 2.0)
 # Start state
 HANGING_START_SHARE = 0.10  # share of episodes that start hanging at rest (alpha = pi, beta = 0), as the real rig rests

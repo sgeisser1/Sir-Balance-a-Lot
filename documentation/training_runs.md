@@ -1,0 +1,129 @@
+# Training runs of the swing-up task
+
+Which run builds on which, what changed, and what came out. The runs themselves are in
+`isaac/logs/rsl_rl/disk_rod/<run>/` and are not in Git, so this file is the only shared record.
+All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 robots.
+
+## Lineage
+
+```
+2026-12-25_13-34-34   from scratch, iterations 0 to 9999
+
+2026-12-25_17-19-32   from scratch, iterations 0 to 9999
+  └─ 2026-12-25_22-15-35   iterations 10000 to 14998, same settings
+       └─ 2026-12-26_11-34-23   iterations 14998 to 19997, friction randomized
+            └─ 2026-12-26_12-28-46   iterations 19997 to 24996, standing still rewarded more
+```
+
+## Runs
+
+| Run | Builds on | Iterations | Code | Change against the run it builds on, or against the run before |
+|---|---|---|---|---|
+| `2026-12-25_13-34-34` | nothing | 0 to 9999 | `167c68c` | First swing-up setup: starts anywhere on the circle, energy reward, an episode ends only by time. |
+| `2026-12-25_17-19-32` | nothing | 0 to 9999 | `18b537e` | New reward `rod_standing_centered` (hinge on top). 10 % of the episodes start hanging at rest. |
+| `2026-12-25_22-15-35` | `17-19-32/model_9999` | 10000 to 14998 | `18b537e` | None, only trained longer. |
+| `2026-12-26_11-34-23` | `22-15-35/model_14998` | 14998 to 19997 | `2b60e15` plus uncommitted change | `FRICTION_RANGE = (0.3, 3.0)`: each robot gets 0.3 to 3 times the friction of both bearings. |
+| `2026-12-26_12-28-46` | `26_11-34-23/model_19997` | 19997 to 24996 | as above, plus command-line overrides | `speed_scale` of `rod_standing` and `rod_standing_centered` from 1.0 to 0.2, set on the command line (`env.rewards.<term>.params.speed_scale=0.2`), not in `env_cfg.py`. |
+
+The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
+
+## Results
+
+Measured from the hanging pose (alpha = pi, beta = 0, at rest), 64 robots, each start shifted by
+up to 0.2 rad, without exploration noise. "Swing" is the distance between the two turning points
+during the last 3 of 10 s.
+
+| Checkpoint | Stand at the end | Time until up (median) | Rod swing | Disk swing | Note |
+|---|---|---|---|---|---|
+| `13-34-34/model_9999` | 64 of 64 | 0.91 s | not measured | not measured | Disk rests up to 19° off the top. |
+| `17-19-32/model_9999` | 64 of 64 | 0.99 s | not measured | not measured | Disk rests about 11° off the top. |
+| `22-15-35/model_14998` | 64 of 64 | not measured | 1.27° | 20.7° | Slow stick-slip motion, period about 3.3 s. |
+| `26_11-34-23/model_19997` | 0 of 64 | not measured | – | – | Stands still for about 4 s, then lets the rod fall and swings up again, over and over. |
+| `26_12-28-46/model_24996` | 64 of 64 | not measured | 0.06° | 6.4° | Each robot lets the rod fall once between 2 and 7 s and swings up again. Disk rests about 14° off the top. |
+
+The first two rows ran for 9 s instead of 10 s.
+
+### What the friction does to `22-15-35/model_14998`
+
+The same checkpoint, with the friction scaled after training:
+
+| Friction | Stand at the end | Rod swing | Disk swing |
+|---|---|---|---|
+| as trained | 64 of 64 | 1.27° | 20.7° |
+| disk only x 0.05 | 64 of 64 | 1.07° | 17.1° |
+| rod bearing only x 0.05 | 64 of 64 | 0.28° | 8.9° |
+| both x 0.05 | 64 of 64 | 0.06° | 1.3° |
+| both x 3 | 0 of 64 | – | – |
+
+The residual motion comes mostly from the dry friction of the rod bearing (0.00005 Nm, a
+placeholder until the real bearing is measured). With three times the friction the policy fails,
+which is why the next run randomizes the friction.
+
+### Friction randomization, first attempt (`26_11-34-23/model_19997`)
+
+Friction of both bearings set to a fixed factor after training, same test as above:
+
+| Friction | `22-15-35/model_14998` (no randomization) | `26_11-34-23/model_19997` (randomized 0.3 to 3) |
+|---|---|---|
+| x 0.3 | 64 of 64, rod swing 0.35°, disk swing 9.8° | 64 of 64, rod swing 0.31°, disk swing 5.8° |
+| x 0.6 | not measured | 64 of 64, rod swing 0.64°, disk swing 16.4° |
+| x 1 | 64 of 64, rod swing 1.27°, disk swing 20.7° | 0 of 64 |
+| x 2 | not measured | 0 of 64 |
+| x 3 | 0 of 64 | 0 of 64 |
+
+"0 of 64" for the randomized policy at x 1 does not mean it never stands: every robot is up
+after 2 s and stands very still, but the disk creeps away (about 5° to 20° within 2.5 s), the rod
+falls and the policy swings it up again, roughly every 4.5 s. So after 5000 more iterations the
+policy got better at low friction and worse at the nominal and at high friction. The mean
+training reward did not show this (26.1 at the start of the run, 26.4 at the end).
+
+The randomization itself works as intended: over 2000 robots the dry friction of the disk spans
+0.0006 to 0.006 Nm and that of the rod bearing 0.000015 to 0.00015 Nm, with the median at the
+nominal value.
+
+A likely reason, not tested: the policy sees only the current angles and speeds, so it cannot
+tell how much friction its robot has and must use one behavior for all of them.
+
+### Standing still rewarded more (`26_12-28-46/model_24996`)
+
+| Friction | Stand during the last 3 s | Rod swing | Disk swing | Falls per robot after the first 2 s |
+|---|---|---|---|---|
+| x 0.3 | 64 of 64 | 0.05° | 12.6° | 0 |
+| x 1 | 64 of 64 | 0.06° | 6.4° | 1 |
+| x 3 | 0 of 64 | – | – | 4 |
+
+The rod now stands much calmer (0.06° instead of 1.27° at the nominal friction), but the policy
+still lets it fall and swings up again: once in 10 s at the nominal friction, four times at three
+times the friction. The mean training reward (25.2 at the end) is not comparable with the earlier
+runs, because the reward changed.
+
+## Open questions
+
+- Can a policy that also sees its last actions and observations handle the whole friction range?
+  This changes the observations, so it needs a run from scratch.
+- Would the randomized run recover with more iterations or a narrower range, e.g. (0.5, 2.0)?
+- Does ending the episode with a penalty when a rod that already stood falls stop the repeated
+  swing-ups? Idea: count a rod as standing after 0.5 s within 10° of upright, end the episode when
+  it then leaves 45°. A larger `gamma` (0.995) may help too, since the disk creeps for longer than
+  the policy looks ahead (about 1 s).
+
+## How to add a run
+
+1. Change one thing per run and commit it before the run starts, so the "Code" column is a commit.
+2. To build on a checkpoint, pass it to the training; without `--checkpoint` a run starts from scratch:
+
+   ```bash
+   SBAL_MODEL=test_rig uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod --viz none \
+       --checkpoint logs/rsl_rl/disk_rod/<run>/model_<iteration>.pt agent.max_iterations=5000
+   ```
+
+3. Add a line to the lineage, the run table and the result table.
+
+Every run folder also keeps its own record, useful to check an entry here:
+
+- `params/agent.yaml`, line `load_checkpoint`: the checkpoint it was built on (`model_.*.pt` means from scratch).
+- `params/env.yaml`: all settings of the environment, including rewards and randomization.
+- `git/Sir-Balance-a-Lot.diff`: the commit and every uncommitted change at the start of the run.
+
+Changing observations, actions or the network size makes old checkpoints unusable; such a run
+starts from scratch.
