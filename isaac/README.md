@@ -34,6 +34,8 @@ uv run isaaclab play --rl_library rsl_rl --task Sbal-Disk-Rod --checkpoint lates
 uv run python -m sbal_isaac.make_urdf                              # regenerate the URDF from the system config
 uv run python -m sbal_isaac.compare                                # animation: Isaac Lab next to the equations of motion
 uv run python -m sbal_isaac.plot_rollout                           # plot: a trained policy with and without dry friction
+uv run python -m sbal_isaac.evaluate_swingup                       # numbers and plot: swing-up from hanging, and how calm the rod stands
+uv run --with "imageio[ffmpeg]" python -m sbal_isaac.record_swingup  # video: swing-up per checkpoint, with the motor torque
 uv run pytest                                                      # tests
 uv run ruff check .                                                # lint
 ```
@@ -85,6 +87,8 @@ src/sbal_isaac/
   robot_cfg.py      the robot: loads the URDF, sets friction
   compare.py        passive motion in Isaac Lab and in the home-made simulation, with an animation
   plot_rollout.py   angles and motor torque of a trained policy over time, with and without dry friction
+  evaluate_swingup.py  share of robots that swing up from hanging and stand calm, with a plot
+  record_swingup.py    video of the swing-up for a series of checkpoints, with the motor torque below each robot
   make_urdf.py      writes assets/disk_rod.urdf from configs/system/disk_rod_bench.yml
   assets/           the robot description (URDF)
 tests/
