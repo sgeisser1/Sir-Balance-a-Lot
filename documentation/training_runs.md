@@ -14,6 +14,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
        └─ 2026-12-26_11-34-23   iterations 14998 to 19997, friction randomized
             └─ 2026-12-26_12-28-46   iterations 19997 to 24996, standing still rewarded more
                  └─ 2026-12-26_15-25-09   iterations 24996 to 29471 (crashed), a standing rod that falls ends the episode
+
+2026-12-27_22-44-47   from scratch, iterations 0 to 9999, all settings of the runs above
 ```
 
 ## Runs
@@ -26,6 +28,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-26_11-34-23` | `22-15-35/model_14998` | 14998 to 19997 | `2b60e15` plus uncommitted change | `FRICTION_RANGE = (0.3, 3.0)`: each robot gets 0.3 to 3 times the friction of both bearings. |
 | `2026-12-26_12-28-46` | `26_11-34-23/model_19997` | 19997 to 24996 | as above, plus command-line overrides | `speed_scale` of `rod_standing` and `rod_standing_centered` from 1.0 to 0.2, set on the command line (`env.rewards.<term>.params.speed_scale=0.2`), not in `env_cfg.py`. |
 | `2026-12-26_15-25-09` | `26_12-28-46/model_24996` | 24996 to 29471, crashed | `5ce32ae` plus command-line overrides | Termination `rod_fell` with penalty 5. `speed_scale=0.2` kept on the command line as in the run before. |
+| `2026-12-27_22-44-47` | nothing | 0 to 9999 | `5a1a324` | Same settings as `26_15-25-09` (friction randomized, `speed_scale = 0.2` now in `env_cfg.py`, termination `rod_fell`), but from scratch. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -43,6 +46,7 @@ during the last 3 of 10 s.
 | `26_11-34-23/model_19997` | 0 of 64 | not measured | – | – | Stands still for about 4 s, then lets the rod fall and swings up again, over and over. |
 | `26_12-28-46/model_24996` | 64 of 64 | not measured | 0.06° | 6.4° | Each robot lets the rod fall once between 2 and 7 s and swings up again. Disk rests about 14° off the top. |
 | `26_15-25-09/model_29300` | 3 of 64 | not measured | – | – | Each robot lets the rod fall twice between 2 and 10 s. Disk rests about 35° off the top. |
+| `27_22-44-47/model_9999` | open | open | open | open | |
 
 The first two rows ran for 9 s instead of 10 s.
 
