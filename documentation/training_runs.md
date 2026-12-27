@@ -46,7 +46,7 @@ during the last 3 of 10 s.
 | `26_11-34-23/model_19997` | 0 of 64 | not measured | – | – | Stands still for about 4 s, then lets the rod fall and swings up again, over and over. |
 | `26_12-28-46/model_24996` | 64 of 64 | not measured | 0.06° | 6.4° | Each robot lets the rod fall once between 2 and 7 s and swings up again. Disk rests about 14° off the top. |
 | `26_15-25-09/model_29300` | 3 of 64 | not measured | – | – | Each robot lets the rod fall twice between 2 and 10 s. Disk rests about 35° off the top. |
-| `27_22-44-47/model_9999` | open | open | open | open | |
+| `27_22-44-47/model_9999` | 64 of 64 | not measured | 0.80° | 37.3° | No robot lets the rod fall. The disk swings slowly around the top, period about 3 s. |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -121,15 +121,31 @@ In the 100 iterations before, the mean reward dropped from 24 to 8 and the explo
 rose from 0.01 to 0.06. `model_29300` is the last checkpoint before that; the later ones should
 not be used.
 
+### From scratch with all settings (`27_22-44-47/model_9999`)
+
+| Friction | Stand during the last 3 s | Rod swing | Disk swing | Falls per robot after the first 2 s |
+|---|---|---|---|---|
+| x 0.3 | 64 of 64 | 0.30° | 3.0° | 0 |
+| x 1 | 64 of 64 | 0.80° | 37.3° | 0 |
+| x 3 | 0 of 64 | – | – | 4 |
+
+The run finished without a crash (mean training reward 23.5, exploration noise 0.01, 0.5 % of
+the episodes ended by a fall). At the nominal friction no robot lets the rod fall any more, which
+none of the three fine-tuned runs reached. The price is a large slow motion of the disk (37°
+between the turning points, period about 3 s) while the rod stays within 0.8°. At 0.3 times the
+friction the disk rests about 15° off the top. Three times the friction still fails.
+
+So starting from scratch helped where fine-tuning did not, which fits the explanation with the
+shrunk exploration noise, but one run with one seed does not prove it.
+
 ## Open questions
 
 - Can a policy that also sees its last actions and observations handle the whole friction range?
   This changes the observations, so it needs a run from scratch.
 - Would the randomized run recover with more iterations or a narrower range, e.g. (0.5, 2.0)?
-- Three runs built on each other did not make the policy robust to friction. Is that because
-  each run only fine-tuned a policy whose exploration noise had already shrunk to about 0.01?
-  A run from scratch with all current settings (friction randomized, `speed_scale=0.2`,
-  termination `rod_fell`) would tell.
+- The run from scratch stands at the nominal friction but fails at three times the friction and
+  moves the disk by 37°. Is the upper end of the range too hard for a policy without memory, or
+  only for 10000 iterations?
 - A larger `gamma` (0.995) may help, since the disk creeps for longer than the policy looks ahead
   (about 1 s).
 - Why did the last run blow up, and does a smaller learning rate or `desired_kl` prevent it?
