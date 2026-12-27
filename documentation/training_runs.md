@@ -13,6 +13,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
   └─ 2026-12-25_22-15-35   iterations 10000 to 14998, same settings
        └─ 2026-12-26_11-34-23   iterations 14998 to 19997, friction randomized
             └─ 2026-12-26_12-28-46   iterations 19997 to 24996, standing still rewarded more
+                 └─ 2026-12-26_15-25-09   iterations 24996 to 29471 (crashed), a standing rod that falls ends the episode
 ```
 
 ## Runs
@@ -24,6 +25,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-25_22-15-35` | `17-19-32/model_9999` | 10000 to 14998 | `18b537e` | None, only trained longer. |
 | `2026-12-26_11-34-23` | `22-15-35/model_14998` | 14998 to 19997 | `2b60e15` plus uncommitted change | `FRICTION_RANGE = (0.3, 3.0)`: each robot gets 0.3 to 3 times the friction of both bearings. |
 | `2026-12-26_12-28-46` | `26_11-34-23/model_19997` | 19997 to 24996 | as above, plus command-line overrides | `speed_scale` of `rod_standing` and `rod_standing_centered` from 1.0 to 0.2, set on the command line (`env.rewards.<term>.params.speed_scale=0.2`), not in `env_cfg.py`. |
+| `2026-12-26_15-25-09` | `26_12-28-46/model_24996` | 24996 to 29471, crashed | `5ce32ae` plus command-line overrides | Termination `rod_fell` with penalty 5. `speed_scale=0.2` kept on the command line as in the run before. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -40,6 +42,7 @@ during the last 3 of 10 s.
 | `22-15-35/model_14998` | 64 of 64 | not measured | 1.27° | 20.7° | Slow stick-slip motion, period about 3.3 s. |
 | `26_11-34-23/model_19997` | 0 of 64 | not measured | – | – | Stands still for about 4 s, then lets the rod fall and swings up again, over and over. |
 | `26_12-28-46/model_24996` | 64 of 64 | not measured | 0.06° | 6.4° | Each robot lets the rod fall once between 2 and 7 s and swings up again. Disk rests about 14° off the top. |
+| `26_15-25-09/model_29300` | 3 of 64 | not measured | – | – | Each robot lets the rod fall twice between 2 and 10 s. Disk rests about 35° off the top. |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -97,15 +100,35 @@ still lets it fall and swings up again: once in 10 s at the nominal friction, fo
 times the friction. The mean training reward (25.2 at the end) is not comparable with the earlier
 runs, because the reward changed.
 
+### A standing rod that falls ends the episode (`26_15-25-09/model_29300`)
+
+| Friction | Stand during the last 3 s | Rod swing | Disk swing | Falls per robot after the first 2 s |
+|---|---|---|---|---|
+| x 0.3 | 64 of 64 | 0.12° | 6.4° | 0 |
+| x 1 | 3 of 64 | – | – | 2 |
+| x 3 | 0 of 64 | – | – | 4 |
+
+The termination with its penalty did not help within 4300 iterations: at the nominal friction
+the rod falls twice in 10 s instead of once. During training the share of episodes that ended by
+a fall stayed between 1 % and 3 % and did not go down.
+
+The run crashed at iteration 29471 with `RuntimeError: normal expects all elements of std >= 0.0`.
+In the 100 iterations before, the mean reward dropped from 24 to 8 and the exploration noise
+rose from 0.01 to 0.06. `model_29300` is the last checkpoint before that; the later ones should
+not be used.
+
 ## Open questions
 
 - Can a policy that also sees its last actions and observations handle the whole friction range?
   This changes the observations, so it needs a run from scratch.
 - Would the randomized run recover with more iterations or a narrower range, e.g. (0.5, 2.0)?
-- Does ending the episode with a penalty when a rod that already stood falls stop the repeated
-  swing-ups? Built in `env_cfg.py` (termination `rod_fell`, penalty 5), not trained yet. A larger
-  `gamma` (0.995) may help too, since the disk creeps for longer than the policy looks ahead
+- Three runs built on each other did not make the policy robust to friction. Is that because
+  each run only fine-tuned a policy whose exploration noise had already shrunk to about 0.01?
+  A run from scratch with all current settings (friction randomized, `speed_scale=0.2`,
+  termination `rod_fell`) would tell.
+- A larger `gamma` (0.995) may help, since the disk creeps for longer than the policy looks ahead
   (about 1 s).
+- Why did the last run blow up, and does a smaller learning rate or `desired_kl` prevent it?
 
 ## How to add a run
 

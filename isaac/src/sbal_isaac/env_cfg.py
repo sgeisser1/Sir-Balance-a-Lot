@@ -222,8 +222,9 @@ class RewardsCfg:
     # rod points up in the world: alpha + beta = 0
     rod_upright = RewTerm(func=upright, weight=1.0, params={"asset_cfg": BOTH})
     # rod stands: upright in the world within about 5 deg and nearly at rest, whatever the disk angle
+    # (speed_scale 0.2: at 0.2 rad/s the reward is down to about a third, so slow swaying costs too)
     rod_standing = RewTerm(
-        func=standing, weight=0.5, params={"angle_scale": math.radians(5), "speed_scale": 1.0, "asset_cfg": BOTH}
+        func=standing, weight=0.5, params={"angle_scale": math.radians(5), "speed_scale": 0.2, "asset_cfg": BOTH}
     )
     # rod stands AND the hinge is on top of the disk, within about 15 deg. Without this the rod
     # often stands with the disk turned to the side: hinge_on_top is nearly flat around alpha = 0.
@@ -232,7 +233,7 @@ class RewardsCfg:
         weight=0.5,
         params={
             "angle_scale": math.radians(5),
-            "speed_scale": 1.0,
+            "speed_scale": 0.2,
             "disk_angle_scale": math.radians(15),
             "asset_cfg": BOTH,
         },
