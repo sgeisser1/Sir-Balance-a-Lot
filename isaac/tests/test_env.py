@@ -76,12 +76,12 @@ def test_observation(env) -> None:
 
 
 def test_observation_history(env) -> None:
-    """The newest step comes last and holds the command given one step earlier."""
+    """The newest step comes last and holds the limited command given one step earlier."""
     env.reset()
-    for command in (0.1, 0.2, 0.3):
+    for command in (0.1, 0.2, 50.0):  # the last one is far beyond the largest torque
         obs, *_ = env.step(torch.full((NUM_ENVS, 1), command, device=env.unwrapped.device))
     steps = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)
-    assert torch.allclose(steps[:, -3:, 6], torch.tensor([0.1, 0.2, 0.3]).expand(NUM_ENVS, 3))
+    assert torch.allclose(steps[:, -3:, 6], torch.tensor([0.1, 0.2, 1.0]).expand(NUM_ENVS, 3))
     true_sin = torch.sin(robot_data(env).joint_pos.torch[:, DISK])
     assert torch.allclose(steps[:, -1, 0], true_sin, atol=1e-5)
 

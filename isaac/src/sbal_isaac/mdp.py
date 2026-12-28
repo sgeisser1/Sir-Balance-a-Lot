@@ -32,6 +32,23 @@ def _angle_sum(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tenso
     return asset.data.joint_pos.torch[:, asset_cfg.joint_ids].sum(dim=1)
 
 
+def last_motor_command(env: ManagerBasedRLEnv, action_name: str, torque_max: float) -> torch.Tensor:
+    """Observe the motor command of the previous control step, as the motor got it.
+
+    The command is limited to the largest torque. The raw output of the policy is not: fed back as
+    an observation it can grow without bound.
+
+    Args:
+        env: The environment.
+        action_name: Name of the motor's action term.
+        torque_max: Largest motor torque [Nm].
+
+    Returns:
+        The command as a share of the largest torque, in [-1, 1], shape ``(num_envs, 1)``.
+    """
+    return env.action_manager.get_term(action_name).processed_actions / torque_max
+
+
 def joint_pos_sin_cos(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """Observe each selected joint angle as its sine and cosine.
 

@@ -35,6 +35,7 @@ from .mdp import (
     camera_rod_state,
     fell_after_standing,
     joint_pos_sin_cos,
+    last_motor_command,
     pendulum_energy,
     reset_some_to_hanging,
     standing,
@@ -149,8 +150,10 @@ class ObservationsCfg:
             delay_min_lag=CAMERA_DELAY_STEPS[0],
             delay_max_lag=CAMERA_DELAY_STEPS[1],
         )
-        # the motor command the policy gave one step earlier (1.0 = TORQUE_MAX, not clipped)
-        last_command = ObsTerm(func=mdp.last_action)
+        # the motor command of the step before, limited as the motor gets it (1.0 = TORQUE_MAX)
+        last_command = ObsTerm(
+            func=last_motor_command, params={"action_name": "motor_torque", "torque_max": TORQUE_MAX}
+        )
 
         def __post_init__(self) -> None:
             self.enable_corruption = True  # switch the noise on
