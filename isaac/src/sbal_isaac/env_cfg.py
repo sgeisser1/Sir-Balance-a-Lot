@@ -71,27 +71,27 @@ SPEED_MAX = 100.0  # [rad/s], about 950 turns per minute
 OBSERVATION_HISTORY = 5  # control steps, 0.05 s at 100 Hz
 
 # ----------------------------------------------------------------------------
-# Randomization: change the ranges here. Only the friction is randomized for now;
-# for the others, the comment on each line gives a first value to try.
+# Randomization: change the ranges here. Everything is switched on; the comment on each
+# line says how to switch it off.
 # "x" ranges multiply the value from the system config; (1.0, 1.0) means exact.
 # ----------------------------------------------------------------------------
 # Physics, drawn once per environment when the simulation starts
-ROD_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The rod's inertia follows its mass.
-DISK_MASS_RANGE = (1.0, 1.0)  # x; try (0.8, 1.2). The disk's inertia follows its mass.
+ROD_MASS_RANGE = (0.8, 1.2)  # x; (1.0, 1.0) switches it off. The rod's inertia follows its mass.
+DISK_MASS_RANGE = (0.8, 1.2)  # x; (1.0, 1.0) switches it off. The disk's inertia follows its mass.
 FRICTION_RANGE = (0.3, 3.0)  # x; (1.0, 1.0) switches it off. Viscous and Coulomb friction of both bearings.
-ROTOR_INERTIA_RANGE = (1.0, 1.0)  # x; try (0.5, 2.0)
+ROTOR_INERTIA_RANGE = (0.5, 2.0)  # x; (1.0, 1.0) switches it off
 # Start state
 HANGING_START_SHARE = 0.10  # share of episodes that start hanging at rest (alpha = pi, beta = 0), as the real rig rests
 # Motor, drawn at every reset
-TORQUE_GAIN_RANGE = (1.0, 1.0)  # x; try (0.9, 1.1). Real torque / commanded torque.
-COGGING_RANGE = (0.0, 0.0)  # x; try (0.5, 1.5). Cogging torque amplitude; 0 means no cogging.
+TORQUE_GAIN_RANGE = (0.9, 1.1)  # x; (1.0, 1.0) switches it off. Real torque / commanded torque.
+COGGING_RANGE = (0.5, 1.5)  # x; (0.0, 0.0) switches it off. Cogging torque amplitude.
 # Disk encoder
-ENCODER_SPEED_NOISE = 0.0  # [rad/s] standard deviation; try 0.1
+ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 # Camera measuring the rod angle beta
-CAMERA_ANGLE_OFFSET_RANGE = (0.0, 0.0)  # [rad] fixed per episode; try (-0.02, 0.02), about +-1 deg
-CAMERA_ANGLE_NOISE = 0.0  # [rad] standard deviation; try 0.01, about 0.6 deg
-CAMERA_SPEED_NOISE = 0.0  # [rad/s] standard deviation; try 0.3
-CAMERA_DELAY_STEPS = (0, 0)  # in policy steps of 10 ms, fixed per episode; try (2, 6) = 20 to 60 ms
+CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
+CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
+CAMERA_SPEED_NOISE = 0.3  # [rad/s] standard deviation; 0.0 switches it off
+CAMERA_DELAY_STEPS = (2, 6)  # in policy steps of 10 ms, fixed per episode: 20 to 60 ms; (0, 0) switches it off
 
 # Which joints a term looks at. Joint order is always [disk, rod] = [alpha, beta].
 DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
