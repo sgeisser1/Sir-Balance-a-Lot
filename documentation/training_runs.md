@@ -49,7 +49,7 @@ during the last 3 of 10 s.
 | `26_12-28-46/model_24996` | 64 of 64 | not measured | 0.06° | 6.4° | Each robot lets the rod fall once between 2 and 7 s and swings up again. Disk rests about 14° off the top. |
 | `26_15-25-09/model_29300` | 3 of 64 | not measured | – | – | Each robot lets the rod fall twice between 2 and 10 s. Disk rests about 35° off the top. |
 | `27_22-44-47/model_9999` | 64 of 64 | not measured | 0.80° | 37.3° | No robot lets the rod fall. The disk swings slowly around the top, period about 3 s. |
-| `28_00-34-36/model_29998` | open | open | open | open | |
+| `28_00-34-36/model_29998` | 64 of 64 | not measured | 0.99° | 23.4° | 2 of 64 robots let the rod fall once. Disk swings slowly, period about 3 s, about 18° off the top. |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -140,6 +140,23 @@ friction the disk rests about 15° off the top. Three times the friction still f
 
 So starting from scratch helped where fine-tuning did not, which fits the explanation with the
 shrunk exploration noise, but one run with one seed does not prove it.
+
+### From scratch, continued to 30000 iterations (`28_00-34-36/model_29998`)
+
+| Friction | Stand during the last 3 s | Rod swing | Disk swing | Falls per robot after the first 2 s |
+|---|---|---|---|---|
+| x 0.3 | 64 of 64 | 0.30° | 5.2° | 0 |
+| x 1 | 64 of 64 | 0.99° | 23.4° | 0 (2 of 64 robots fall once) |
+| x 3 | 0 of 64 | – | – | 2 |
+
+20000 more iterations changed little. The mean training reward stayed flat between 24.3 and 24.9
+from iteration 12000 on (24.4 at the end). At the nominal friction the disk moves less (23° instead
+of 37°) but rests about 18° off the top, and two robots let the rod fall once. Three times the
+friction still fails, with two falls in 10 s instead of four. The run did not crash.
+
+So more training time is not what is missing. With the same number of iterations, the run from
+scratch is clearly better than the chained runs (`26_15-25-09/model_29300`: 3 of 64 stand at the
+nominal friction).
 
 ## Open questions
 
