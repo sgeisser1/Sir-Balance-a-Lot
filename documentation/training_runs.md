@@ -19,6 +19,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
   └─ 2026-12-28_00-34-36   iterations 9999 to 29998, same settings
 
 2026-12-28_14-09-34   from scratch, iterations 0 to 9999, the policy sees its last five steps
+
+2026-12-28_17-22-40   from scratch, iterations 0 to 19999, everything randomized
 ```
 
 ## Runs
@@ -34,6 +36,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-27_22-44-47` | nothing | 0 to 9999 | `5a1a324` | Same settings as `26_15-25-09` (friction randomized, `speed_scale = 0.2` now in `env_cfg.py`, termination `rod_fell`), but from scratch. |
 | `2026-12-28_00-34-36` | `27_22-44-47/model_9999` | 9999 to 29998 | `5a1a324` | Nothing, only more iterations, to reach about as many as the chained runs. |
 | `2026-12-28_14-09-34` | nothing | 0 to 9999 | `22abc52` | The policy sees the last 5 control steps (0.05 s) instead of one, and in each step also its last motor command: 35 inputs instead of 6. New termination `too_fast` (a joint above 100 rad/s), see below. |
+| `2026-12-28_17-22-40` | nothing | 0 to 19999 | `5cc8191` | All randomization on: rod and disk mass x 0.8 to 1.2, rotor inertia x 0.5 to 2, torque gain x 0.9 to 1.1, cogging x 0.5 to 1.5 (nominal 0.01 Nm, a placeholder), encoder speed noise 0.1 rad/s, camera offset +-0.02 rad, angle noise 0.01 rad, speed noise 0.3 rad/s, delay 20 to 60 ms. Friction x 0.3 to 3 as before. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -54,6 +57,7 @@ during the last 3 of 10 s.
 | `27_22-44-47/model_9999` | 64 of 64 | not measured | 0.80° | 37.3° | No robot lets the rod fall. The disk swings slowly around the top, period about 3 s. |
 | `28_00-34-36/model_29998` | 64 of 64 | not measured | 0.99° | 23.4° | 2 of 64 robots let the rod fall once. Disk swings slowly, period about 3 s, about 18° off the top. |
 | `28_14-09-34/model_9999` | 64 of 64 | not measured | 0.47° | 3.7° | No robot lets the rod fall. Disk rests about 2° off the top. |
+| `28_17-22-40/model_19999` | open | open | open | open | |
 
 The first two rows ran for 9 s instead of 10 s.
 
