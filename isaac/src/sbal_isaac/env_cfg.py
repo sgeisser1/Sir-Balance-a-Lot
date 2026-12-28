@@ -91,7 +91,8 @@ ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
 CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
 CAMERA_SPEED_NOISE = 0.3  # [rad/s] standard deviation; 0.0 switches it off
-CAMERA_DELAY_STEPS = (2, 6)  # in policy steps of 10 ms, fixed per episode: 20 to 60 ms; (0, 0) switches it off
+CAMERA_DELAY_STEPS = (1, 3)  # in policy steps of 10 ms: 20 ms give or take 10 ms; (0, 0) switches it off
+CAMERA_DELAY_HOLD = 0.5  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
 
 # Which joints a term looks at. Joint order is always [disk, rod] = [alpha, beta].
 DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
@@ -156,6 +157,7 @@ class ObservationsCfg:
             },
             delay_min_lag=CAMERA_DELAY_STEPS[0],
             delay_max_lag=CAMERA_DELAY_STEPS[1],
+            delay_hold_prob=CAMERA_DELAY_HOLD,
         )
         # the motor command of the step before, limited as the motor gets it (1.0 = TORQUE_MAX)
         last_command = ObsTerm(
