@@ -17,6 +17,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 
 2026-12-27_22-44-47   from scratch, iterations 0 to 9999, all settings of the runs above
   └─ 2026-12-28_00-34-36   iterations 9999 to 29998, same settings
+
+2026-12-28_14-09-34   from scratch, iterations 0 to 9999, the policy sees its last five steps
 ```
 
 ## Runs
@@ -31,6 +33,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-26_15-25-09` | `26_12-28-46/model_24996` | 24996 to 29471, crashed | `5ce32ae` plus command-line overrides | Termination `rod_fell` with penalty 5. `speed_scale=0.2` kept on the command line as in the run before. |
 | `2026-12-27_22-44-47` | nothing | 0 to 9999 | `5a1a324` | Same settings as `26_15-25-09` (friction randomized, `speed_scale = 0.2` now in `env_cfg.py`, termination `rod_fell`), but from scratch. |
 | `2026-12-28_00-34-36` | `27_22-44-47/model_9999` | 9999 to 29998 | `5a1a324` | Nothing, only more iterations, to reach about as many as the chained runs. |
+| `2026-12-28_14-09-34` | nothing | 0 to 9999 | `22abc52` | The policy sees the last 5 control steps (0.05 s) instead of one, and in each step also its last motor command: 35 inputs instead of 6. New termination `too_fast` (a joint above 100 rad/s), see below. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -50,6 +53,7 @@ during the last 3 of 10 s.
 | `26_15-25-09/model_29300` | 3 of 64 | not measured | – | – | Each robot lets the rod fall twice between 2 and 10 s. Disk rests about 35° off the top. |
 | `27_22-44-47/model_9999` | 64 of 64 | not measured | 0.80° | 37.3° | No robot lets the rod fall. The disk swings slowly around the top, period about 3 s. |
 | `28_00-34-36/model_29998` | 64 of 64 | not measured | 0.99° | 23.4° | 2 of 64 robots let the rod fall once. Disk swings slowly, period about 3 s, about 18° off the top. |
+| `28_14-09-34/model_9999` | open | open | open | open | |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -157,6 +161,16 @@ friction still fails, with two falls in 10 s instead of four. The run did not cr
 So more training time is not what is missing. With the same number of iterations, the run from
 scratch is clearly better than the chained runs (`26_15-25-09/model_29300`: 3 of 64 stand at the
 nominal friction).
+
+### Why the termination `too_fast` exists
+
+The first two attempts of the run with memory (`2026-12-28_13-59-15` and `2026-12-28_14-02-10`)
+stopped after two iterations with "observation contains NaN values". The cause was not the memory
+but the simulation: with the random actions of an untrained policy a disk can reach several
+hundred rad/s within a second, and from about 200 rad/s on the simulation with its 1 ms step
+becomes unstable, until the speeds of a single robot are infinite. Ending the episode at 100 rad/s
+prevents this; a trained swing-up stays below 25 rad/s. The earlier runs from scratch could have
+hit the same problem and did not, by chance.
 
 ## Open questions
 
