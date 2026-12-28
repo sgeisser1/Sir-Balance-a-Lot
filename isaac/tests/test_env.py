@@ -206,6 +206,19 @@ def test_fallen_rod_ends_episode(env) -> None:
     assert not unwrapped.termination_manager.get_term("rod_fell")[0]
 
 
+def test_too_fast_joint_ends_episode(env) -> None:
+    """A joint above the speed limit ends the episode of that robot only."""
+    unwrapped = env.unwrapped
+    env.reset()
+    robot = unwrapped.scene["robot"]
+    velocity = torch.zeros(NUM_ENVS, 2, device=unwrapped.device)
+    velocity[0, DISK] = 2 * env_cfg.SPEED_MAX
+    robot.write_joint_velocity_to_sim_index(velocity=velocity)
+    env.step(torch.zeros(NUM_ENVS, 1, device=unwrapped.device))
+    too_fast = unwrapped.termination_manager.get_term("too_fast")
+    assert too_fast[0] and not too_fast[1:].any()
+
+
 def test_camera_is_delayed(env) -> None:
     """The rod angle in the observation must lag the true one while the rod falls."""
     torch.manual_seed(0)

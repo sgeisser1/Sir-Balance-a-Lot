@@ -57,6 +57,13 @@ FALLEN_ANGLE = math.radians(45)  # a rod that stood has fallen beyond this angle
 FALL_PENALTY = 5.0  # subtracted once when a standing rod falls
 
 # ----------------------------------------------------------------------------
+# Safety cut-off: a joint faster than this ends the episode, as a real rig would switch off.
+# A trained swing-up stays below 25 rad/s. Far above the limit (some 200 rad/s) the simulation
+# becomes unstable with its 1 ms step, and a single robot with infinite speeds stops the training.
+# ----------------------------------------------------------------------------
+SPEED_MAX = 100.0  # [rad/s], about 950 turns per minute
+
+# ----------------------------------------------------------------------------
 # Memory of the policy: it sees this many control steps at once, the newest last.
 # From how the speeds answered the last motor commands it can tell the friction of its robot.
 # 1 means no memory. A checkpoint only fits the value it was trained with.
@@ -263,7 +270,8 @@ class RewardsCfg:
     disk_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.002, params={"asset_cfg": DISK})
     # do not swing the rod fast
     rod_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.001, params={"asset_cfg": ROD})
-    # a rod that stood must not fall: once, when the episode ends by "rod_fell". Unlike the other
+    # a rod that stood must not fall: once, when the episode ends by "rod_fell" (the same is
+    # subtracted when it ends by "too_fast"). Unlike the other
     # terms this one is not multiplied by the step time, so the weight is the whole penalty.
     # Standing earns up to 2.8 per second, so 5 is worth about 2 s of standing.
     rod_fell = RewTerm(func=mdp.terminated_penalty, weight=-FALL_PENALTY)
@@ -271,7 +279,7 @@ class RewardsCfg:
 
 @configclass
 class TerminationsCfg:
-    """When an episode ends: when its time is over, or when a rod that already stood falls.
+    """When an episode ends: its time is over, a rod that already stood falls, or a joint turns too fast.
 
     A hanging rod is a start, not a failure: before the rod has stood, nothing ends the episode.
     """
@@ -282,6 +290,8 @@ class TerminationsCfg:
         func=fell_after_standing,
         params={"up_angle": STANDS_ANGLE, "up_time": STANDS_TIME, "fall_angle": FALLEN_ANGLE, "asset_cfg": BOTH},
     )
+    # the disk or the rod bearing turns faster than SPEED_MAX
+    too_fast = DoneTerm(func=mdp.joint_vel_out_of_manual_limit, params={"max_velocity": SPEED_MAX, "asset_cfg": BOTH})
 
 
 @configclass
