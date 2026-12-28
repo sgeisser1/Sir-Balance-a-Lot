@@ -61,7 +61,8 @@ def rollout(policy_path: Path, start_deg: tuple[float, float], duration: float) 
     joint_pos[:, disk], joint_pos[:, rod] = math.radians(start_deg[0]), math.radians(start_deg[1])
     robot.write_joint_position_to_sim_index(position=joint_pos)
     robot.write_joint_velocity_to_sim_index(velocity=torch.zeros_like(joint_pos))
-    observation = env.observation_manager.compute()["policy"]
+    env.observation_manager.reset()  # forget the pose before, so the history holds only this start
+    observation = env.observation_manager.compute(update_history=True)["policy"]
 
     policy = torch.jit.load(str(policy_path), map_location=env.device)
     record: dict[str, list] = {"alpha": [], "beta": [], "alpha_dot": [], "torque": []}

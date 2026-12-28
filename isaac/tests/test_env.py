@@ -8,10 +8,12 @@ import torch
 
 import sbal_isaac  # noqa: F401  (registers the task)
 from sbal_isaac import env_cfg, mdp
+from sbal_isaac.env_cfg import OBSERVATION_HISTORY
 from sbal_isaac.robot_cfg import SYSTEM_CONFIG
 
 NUM_ENVS = 8
 DISK, ROD = 0, 1  # joint order
+OBSERVATION_SIZE = 7  # numbers the policy sees per remembered control step
 # Randomization used in these tests. It is switched on here, whatever env_cfg.py has as default.
 ROD_MASS_RANGE = (0.8, 1.2)
 FRICTION_RANGE = (0.3, 3.0)
@@ -62,13 +64,26 @@ def run(env, action_value: float, steps: int = 5) -> tuple[torch.Tensor, torch.T
 
 
 def test_observation(env) -> None:
-    """The policy sees six finite numbers; sine and cosine of each angle lie on the unit circle."""
+    """The policy sees seven finite numbers per remembered step; sine and cosine lie on the unit circle."""
     obs, _ = env.reset()
-    policy_obs = obs["policy"]  # [sin alpha, cos alpha, alpha_dot, sin beta, cos beta, beta_dot]
-    assert policy_obs.shape == (NUM_ENVS, 6)
+    # per step: [sin alpha, cos alpha, alpha_dot, sin beta, cos beta, beta_dot, last command]
+    policy_obs = obs["policy"]
+    assert policy_obs.shape == (NUM_ENVS, OBSERVATION_HISTORY * OBSERVATION_SIZE)
     assert torch.isfinite(policy_obs).all()
+    steps = policy_obs.reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)
     for sin, cos in ((0, 1), (3, 4)):
-        assert torch.allclose(policy_obs[:, sin] ** 2 + policy_obs[:, cos] ** 2, torch.ones(NUM_ENVS), atol=1e-5)
+        assert torch.allclose(steps[..., sin] ** 2 + steps[..., cos] ** 2, torch.ones_like(steps[..., 0]), atol=1e-5)
+
+
+def test_observation_history(env) -> None:
+    """The newest step comes last and holds the command given one step earlier."""
+    env.reset()
+    for command in (0.1, 0.2, 0.3):
+        obs, *_ = env.step(torch.full((NUM_ENVS, 1), command, device=env.unwrapped.device))
+    steps = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)
+    assert torch.allclose(steps[:, -3:, 6], torch.tensor([0.1, 0.2, 0.3]).expand(NUM_ENVS, 3))
+    true_sin = torch.sin(robot_data(env).joint_pos.torch[:, DISK])
+    assert torch.allclose(steps[:, -1, 0], true_sin, atol=1e-5)
 
 
 def test_positive_action_turns_disk_counter_clockwise(env) -> None:
@@ -200,4 +215,5 @@ def test_camera_is_delayed(env) -> None:
         obs, *_ = env.step(action)
     true_cos = torch.cos(robot_data(env).joint_pos.torch[:, ROD])
     # a falling rod is further from beta = 0 (smaller cosine) now than when the camera saw it
-    assert (obs["policy"][:, 4] - true_cos).mean() > 0.01
+    newest_cos = obs["policy"][:, -OBSERVATION_SIZE + 4]
+    assert (newest_cos - true_cos).mean() > 0.01

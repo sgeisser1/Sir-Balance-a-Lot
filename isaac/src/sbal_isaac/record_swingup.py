@@ -124,7 +124,8 @@ def record(checkpoints: list[Path], duration: float) -> tuple[np.ndarray, np.nda
         env.reset()
         robot.write_joint_position_to_sim_index(position=hanging)
         robot.write_joint_velocity_to_sim_index(velocity=torch.zeros_like(hanging))
-        observation = env.observation_manager.compute()["policy"]
+        env.observation_manager.reset()  # forget the pose before, so the history holds only this start
+        observation = env.observation_manager.compute(update_history=True)["policy"]
         frames.append([])
         torques.append([])
         with torch.inference_mode():

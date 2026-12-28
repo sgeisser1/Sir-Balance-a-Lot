@@ -56,6 +56,13 @@ FALLEN_ANGLE = math.radians(45)  # a rod that stood has fallen beyond this angle
 FALL_PENALTY = 5.0  # subtracted once when a standing rod falls
 
 # ----------------------------------------------------------------------------
+# Memory of the policy: it sees this many control steps at once, the newest last.
+# From how the speeds answered the last motor commands it can tell the friction of its robot.
+# 1 means no memory. A checkpoint only fits the value it was trained with.
+# ----------------------------------------------------------------------------
+OBSERVATION_HISTORY = 5  # control steps, 0.05 s at 100 Hz
+
+# ----------------------------------------------------------------------------
 # Randomization: change the ranges here. Only the friction is randomized for now;
 # for the others, the comment on each line gives a first value to try.
 # "x" ranges multiply the value from the system config; (1.0, 1.0) means exact.
@@ -122,7 +129,7 @@ class ObservationsCfg:
 
     @configclass
     class PolicyCfg(ObsGroup):
-        """Six numbers, in this order."""
+        """Seven numbers per control step, in this order, for the last OBSERVATION_HISTORY steps."""
 
         # encoder: [sin(alpha), cos(alpha)]
         disk_angle = ObsTerm(func=joint_pos_sin_cos, params={"asset_cfg": DISK})
@@ -142,10 +149,14 @@ class ObservationsCfg:
             delay_min_lag=CAMERA_DELAY_STEPS[0],
             delay_max_lag=CAMERA_DELAY_STEPS[1],
         )
+        # the motor command the policy gave one step earlier (1.0 = TORQUE_MAX, not clipped)
+        last_command = ObsTerm(func=mdp.last_action)
 
         def __post_init__(self) -> None:
             self.enable_corruption = True  # switch the noise on
             self.concatenate_terms = True
+            self.history_length = OBSERVATION_HISTORY
+            self.history_order = "time"  # step by step, oldest first, each step in the order above
 
     policy: PolicyCfg = PolicyCfg()
 

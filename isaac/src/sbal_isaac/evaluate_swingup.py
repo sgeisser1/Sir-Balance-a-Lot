@@ -97,7 +97,8 @@ def rollout(checkpoint: Path, num_envs: int, duration: float) -> dict[str, np.nd
     joint_pos[:, rod] = math.pi - joint_pos[:, disk]
     robot.write_joint_position_to_sim_index(position=joint_pos)
     robot.write_joint_velocity_to_sim_index(velocity=torch.zeros_like(joint_pos))
-    observation = env.observation_manager.compute()["policy"]
+    env.observation_manager.reset()  # forget the pose before, so the history holds only this start
+    observation = env.observation_manager.compute(update_history=True)["policy"]
 
     policy = load_policy(checkpoint)
     # the reward term's own selection of joints and rod body: the manager has looked up their indices
