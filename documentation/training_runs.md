@@ -53,7 +53,7 @@ during the last 3 of 10 s.
 | `26_15-25-09/model_29300` | 3 of 64 | not measured | – | – | Each robot lets the rod fall twice between 2 and 10 s. Disk rests about 35° off the top. |
 | `27_22-44-47/model_9999` | 64 of 64 | not measured | 0.80° | 37.3° | No robot lets the rod fall. The disk swings slowly around the top, period about 3 s. |
 | `28_00-34-36/model_29998` | 64 of 64 | not measured | 0.99° | 23.4° | 2 of 64 robots let the rod fall once. Disk swings slowly, period about 3 s, about 18° off the top. |
-| `28_14-09-34/model_9999` | open | open | open | open | |
+| `28_14-09-34/model_9999` | 64 of 64 | not measured | 0.47° | 3.7° | No robot lets the rod fall. Disk rests about 2° off the top. |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -162,6 +162,26 @@ So more training time is not what is missing. With the same number of iterations
 scratch is clearly better than the chained runs (`26_15-25-09/model_29300`: 3 of 64 stand at the
 nominal friction).
 
+### The policy sees its last five steps (`28_14-09-34/model_9999`)
+
+| Friction | Stand during the last 3 s | Rod swing | Disk swing | Falls per robot after the first 2 s |
+|---|---|---|---|---|
+| x 0.3 | 64 of 64 | 0.16° | 1.5° | 0 |
+| x 1 | 64 of 64 | 0.47° | 3.7° | 0 |
+| x 3 | 64 of 64 | 1.76° | 10.0° | 0 |
+
+The first policy that handles the whole friction range: no robot lets the rod fall at any of the
+three friction levels, and the disk rests within about 2° of the top. At the nominal friction the
+disk moves 3.7° instead of 37° (`27_22-44-47/model_9999`, same number of iterations, no memory).
+The slow motion with a period of about 3 s is gone; what remains is a small motion at about
+1.3 Hz that grows with the friction. The mean training reward ended at 25.1 (without memory:
+23.5 after 10000 and 24.4 after 30000 iterations).
+
+This fits the explanation that a policy without memory cannot tell the friction of its robot. It
+is one run with one seed, and it changed three things at once (five steps instead of one, the
+last motor command as an input, the termination `too_fast`), so it does not show which of them
+is needed.
+
 ### Why the termination `too_fast` exists
 
 The first two attempts of the run with memory (`2026-12-28_13-59-15` and `2026-12-28_14-02-10`)
@@ -174,8 +194,8 @@ hit the same problem and did not, by chance.
 
 ## Open questions
 
-- Can a policy that also sees its last actions and observations handle the whole friction range?
-  This changes the observations, so it needs a run from scratch.
+- The policy with memory handles the whole friction range. Which part is needed: the five steps,
+  the last motor command, or both? And is a history of five steps the right length?
 - Would the randomized run recover with more iterations or a narrower range, e.g. (0.5, 2.0)?
 - The run from scratch stands at the nominal friction but fails at three times the friction and
   moves the disk by 37°. Is the upper end of the range too hard for a policy without memory, or
