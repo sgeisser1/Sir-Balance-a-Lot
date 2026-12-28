@@ -20,7 +20,9 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 
 2026-12-28_14-09-34   from scratch, iterations 0 to 9999, the policy sees its last five steps
 
-2026-12-28_17-22-40   from scratch, iterations 0 to 19999, everything randomized
+2026-12-28_17-22-40   from scratch, iterations 0 to 16600 (stopped), everything randomized
+
+2026-12-28_22-55-12   from scratch, iterations 0 to 9999, everything randomized, camera delay about 20 ms
 ```
 
 ## Runs
@@ -36,7 +38,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-27_22-44-47` | nothing | 0 to 9999 | `5a1a324` | Same settings as `26_15-25-09` (friction randomized, `speed_scale = 0.2` now in `env_cfg.py`, termination `rod_fell`), but from scratch. |
 | `2026-12-28_00-34-36` | `27_22-44-47/model_9999` | 9999 to 29998 | `5a1a324` | Nothing, only more iterations, to reach about as many as the chained runs. |
 | `2026-12-28_14-09-34` | nothing | 0 to 9999 | `22abc52` | The policy sees the last 5 control steps (0.05 s) instead of one, and in each step also its last motor command: 35 inputs instead of 6. New termination `too_fast` (a joint above 100 rad/s), see below. |
-| `2026-12-28_17-22-40` | nothing | 0 to 19999 | `5cc8191` | All randomization on: rod and disk mass x 0.8 to 1.2, rotor inertia x 0.5 to 2, torque gain x 0.9 to 1.1, cogging x 0.5 to 1.5 (nominal 0.01 Nm, a placeholder), encoder speed noise 0.1 rad/s, camera offset +-0.02 rad, angle noise 0.01 rad, speed noise 0.3 rad/s, delay 20 to 60 ms. Friction x 0.3 to 3 as before. |
+| `2026-12-28_17-22-40` | nothing | 0 to 16600, stopped | `5cc8191` | All randomization on: rod and disk mass x 0.8 to 1.2, rotor inertia x 0.5 to 2, torque gain x 0.9 to 1.1, cogging x 0.5 to 1.5 (nominal 0.01 Nm, a placeholder), encoder speed noise 0.1 rad/s, camera offset +-0.02 rad, angle noise 0.01 rad, speed noise 0.3 rad/s, delay 20 to 60 ms. Friction x 0.3 to 3 as before. |
+| `2026-12-28_22-55-12` | nothing | 0 to 9999 | `b0bb8f5` | Camera delay 10 to 30 ms (1 to 3 steps), redrawn at each step with a chance of 0.5, instead of 20 to 60 ms fixed per episode. Everything else as in `28_17-22-40`. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -57,7 +60,8 @@ during the last 3 of 10 s.
 | `27_22-44-47/model_9999` | 64 of 64 | not measured | 0.80° | 37.3° | No robot lets the rod fall. The disk swings slowly around the top, period about 3 s. |
 | `28_00-34-36/model_29998` | 64 of 64 | not measured | 0.99° | 23.4° | 2 of 64 robots let the rod fall once. Disk swings slowly, period about 3 s, about 18° off the top. |
 | `28_14-09-34/model_9999` | 64 of 64 | not measured | 0.47° | 3.7° | No robot lets the rod fall. Disk rests about 2° off the top. |
-| `28_17-22-40/model_19999` | open | open | open | open | |
+| `28_17-22-40/model_16600` | not measured | – | – | – | Did not learn to stand, see below. |
+| `28_22-55-12/model_9999` | open | open | open | open | |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -185,6 +189,32 @@ This fits the explanation that a policy without memory cannot tell the friction 
 is one run with one seed, and it changed three things at once (five steps instead of one, the
 last motor command as an input, the termination `too_fast`), so it does not show which of them
 is needed.
+
+### Everything randomized at once (`28_17-22-40`, stopped)
+
+The run did not learn: the mean training reward stayed between 10 and 11 from the start to
+iteration 16600, where it was stopped, and the reward for standing stayed near zero. The run
+with memory and only the friction randomized had 25 after 10000 iterations.
+
+To find the cause, `28_14-09-34/model_9999` (trained with randomized friction only) was tested
+against each disturbance alone, at the nominal friction, 64 robots from the hanging pose, 10 s:
+
+| Disturbance | Stand during the last 3 s | Rod swing | Robots without a fall after the first 2 s |
+|---|---|---|---|
+| none | 64 of 64 | 0.47° | 64 |
+| rod and disk mass x 0.8 to 1.2 | 64 of 64 | 0.44° | 64 |
+| rotor inertia x 0.5 to 2 | 64 of 64 | 0.38° | 64 |
+| torque gain x 0.9 to 1.1 | 64 of 64 | 0.44° | 64 |
+| cogging x 0.5 to 1.5 | 64 of 64 | 0.73° | 64 |
+| encoder speed noise 0.1 rad/s | 64 of 64 | 3.0° | 64 |
+| camera angle noise 0.01 rad | 64 of 64 | 1.3° | 64 |
+| camera offset +-0.02 rad | 54 of 64 | 2.2° | 50 |
+| camera speed noise 0.3 rad/s | 59 of 64 | 9.6° | 55 |
+| camera delay 20 to 60 ms | 0 of 64 | – | 0 (about 17 falls per robot) |
+
+The camera delay stands out. The test shows what upsets a policy that never saw the disturbance;
+that the delay also keeps a new policy from learning is likely, not proven. The next run keeps
+everything on and shortens the delay to about 20 ms with jitter, the estimate for the real camera.
 
 ### Why the termination `too_fast` exists
 
