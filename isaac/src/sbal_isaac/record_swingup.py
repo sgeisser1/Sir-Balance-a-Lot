@@ -36,26 +36,33 @@ LABEL_HEIGHT, BAR_HEIGHT, CURVE_HEIGHT = 28, 22, 56
 BACKGROUND, POSITIVE, NEGATIVE, GRID = (30, 30, 30), (255, 170, 60), (90, 170, 255), (90, 90, 90)
 
 
-def find_checkpoints(runs: list[str], every: int) -> list[Path]:
+def find_checkpoints(runs: list[str], every: int, iterations: list[int] | None = None) -> list[Path]:
     """Pick the checkpoints to show: one every ``every`` iterations, plus the last of each run.
 
     Args:
         runs: Names of run folders in ``logs/rsl_rl/disk_rod``. A run that was continued from
             another one counts its iterations on from there, so several runs line up.
         every: Distance between the shown checkpoints, in iterations.
+        iterations: Show exactly these iterations instead; ``every`` is then ignored.
 
     Returns:
         The checkpoint files, sorted by iteration. A checkpoint closer than ``every / 2`` to the
         one before is left out, e.g. the first save of a continued run.
     """
     found: dict[int, Path] = {}
+    saved: dict[int, Path] = {}
     for run in runs:
         files = {
             int(re.fullmatch(r"model_(\d+)", path.stem).group(1)): path for path in (LOG_DIR / run).glob("model_*.pt")
         }
         if not files:
             raise SystemExit(f"No checkpoints in {LOG_DIR / run}.")
+        saved.update(files)
         found.update({n: path for n, path in files.items() if n > 0 and (n % every == 0 or n == max(files))})
+    if iterations:
+        if missing := sorted(set(iterations) - set(saved)):
+            raise SystemExit(f"No checkpoint saved at iteration {missing}.")
+        return [saved[iteration] for iteration in sorted(set(iterations))]
     chosen: list[int] = []
     for iteration in sorted(found):
         if not chosen or iteration - chosen[-1] >= every / 2:
@@ -240,12 +247,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runs", nargs="+", default=None, help="run folders; default: the newest run")
     parser.add_argument("--every", type=int, default=1000, help="iterations between the shown checkpoints")
+    parser.add_argument("--iterations", type=int, nargs="+", default=None, help="show exactly these iterations")
     parser.add_argument("--duration", type=float, default=7.0, help="simulated time per checkpoint [s]")
     parser.add_argument("--output", type=Path, default=None, help="MP4 file; default: outputs/swingup_video_<run>.mp4")
     args = parser.parse_args()
 
     runs = args.runs or [max(path.name for path in LOG_DIR.iterdir() if path.is_dir())]
-    checkpoints = find_checkpoints(runs, args.every)
+    checkpoints = find_checkpoints(runs, args.every, args.iterations)
     output = args.output or Path("outputs") / f"swingup_video_{runs[-1]}.mp4"
     frames, torques, torque_max, step_dt = record(checkpoints, args.duration)
     from .robot_cfg import MODEL
