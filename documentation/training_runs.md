@@ -69,8 +69,8 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed (listed above)
   └─ 2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms       iterations 1999 to 3998
 
-2026-12-29_19-18-52_stage1_delay_20ms_no_noise   from scratch, iterations 0 to 4999 (running)
-  └─ <date>_stage2_delay_10_or_20ms_no_noise                  iterations 4999 to 10998 (planned)
+2026-12-29_19-18-52_stage1_delay_20ms_no_noise   from scratch, iterations 0 to 4999
+  └─ 2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise   iterations 4999 to 10998 (running)
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -107,7 +107,7 @@ made from the TensorBoard logs and is not regenerated automatically.
 | `2026-12-29_14-29-37_probeL_from_J2_delay_10_or_20ms` | `probeJ2/model_5998` | 5998 to 7997 | `c605dfb` plus command-line overrides | Probe: the policy that stands with 20 ms gets the delay of 1 or 2 steps, fixed per episode. No sensor noise. |
 | `2026-12-29_14-53-54_probeM_from_L_noise_ramp` | `probeL/model_7997` | 7997 to 10996 | `c605dfb` plus command-line overrides | Probe: sensor noise grows from zero to full over the first 2000 iterations of this run (`start_step=0 end_step=32000`), then 1000 iterations with full noise. Delay 1 or 2 steps. |
 | `2026-12-29_19-18-52_stage1_delay_20ms_no_noise` | nothing | 0 to 4999 | `928720b` plus command-line overrides | Long run, stage 1: delay always 20 ms (`rod_camera.delay_min_lag=2 delay_max_lag=2`), no sensor noise (ramp start moved to step 1e8). Strategy 3 with longer stages. |
-| `<date>_stage2_delay_10_or_20ms_no_noise` | stage 1, last checkpoint | 4999 to 10998 | `928720b` plus command-line overrides | Long run, stage 2: delay 1 or 2 steps, still no sensor noise. 6000 iterations instead of the 2000 of probe L, which had not settled. The noise follows in a later stage. |
+| `2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise` | stage 1, last checkpoint | 4999 to 10998 | `928720b` plus command-line overrides | Long run, stage 2: delay 1 or 2 steps, still no sensor noise. 6000 iterations instead of the 2000 of probe L, which had not settled. The noise follows in a later stage. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -390,6 +390,13 @@ Building up in steps from the policy that stands with 20 ms:
   not tested.
 
 All probes are one seed each.
+
+### Long run in stages, stage 1 (`29_19-18-52_stage1_delay_20ms_no_noise`)
+
+Delay always 20 ms, no sensor noise, 5000 iterations from scratch. Standing appears between
+iteration 2200 and 2400, as in probes J and J2 (same seed and settings, so this is a repetition,
+not an independent confirmation). At the end: mean reward 23.2, reward for standing 0.34, share
+of episodes ended by a fall 0.012.
 
 ### Why the termination `too_fast` exists
 
