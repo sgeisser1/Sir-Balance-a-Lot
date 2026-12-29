@@ -280,13 +280,17 @@ class fell_after_standing(ManagerTermBase):
         return self._has_stood & (closeness < torch.cos(torch.tensor(fall_angle)))
 
 
-class ramp_sensor_noise(ManagerTermBase):
-    """Let the sensor disturbances grow during the training, from none to the configured values.
+class adapt_sensor_noise(ManagerTermBase):
+    """Let the sensor disturbances grow as long as the policy copes with them.
 
-    Without noise the policy first learns to swing up and stand; then it gets used to the noise
-    step by step. Scaled are the encoder speed noise and the camera's angle offset, angle noise
+    The share of the full disturbances starts at ``start_share``. At fixed intervals it is raised
+    by ``step`` if the finished episodes earned more than ``grow_above`` of the reward
+    ``reward_term``, and lowered by ``step`` if they earned less than ``shrink_below``. So the
+    policy first learns to swing up and stand without noise and then gets used to the noise at
+    its own pace. Scaled are the encoder speed noise and the camera's angle offset, angle noise
     and speed noise. The camera delay is not scaled.
 
+    The share is not stored in a checkpoint: a continued training starts at ``start_share`` again.
     Without this term (``cfg.curriculum = None``) the sensors have their full disturbances.
     """
 
@@ -300,27 +304,59 @@ class ramp_sensor_noise(ManagerTermBase):
         self._full_camera = {
             name: self._camera[name] for name in ("angle_offset_range", "angle_noise_std", "speed_noise_std")
         }
+        self._share = float(cfg.params["start_share"])
+        self._score = 0.0  # running mean of the reward of finished episodes
+        self._next_change = int(cfg.params["interval_steps"])
+        self._set_share(self._share)
 
-    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, start_step: int, end_step: int) -> float:
-        """Set the disturbances for the current point of the training.
-
-        Args:
-            env: The environment.
-            env_ids: Environments that are being reset. Not used: the disturbances are the same for all.
-            start_step: Control step of the training up to which there are no disturbances.
-            end_step: Control step of the training from which the disturbances are at full size.
-
-        Returns:
-            The current share of the full disturbances, between 0 and 1. It is logged.
-        """
-        share = (env.common_step_counter - start_step) / max(end_step - start_step, 1)
-        share = min(max(share, 0.0), 1.0)
+    def _set_share(self, share: float) -> None:
+        """Scale all sensor disturbances to the given share of their full size."""
         self._encoder_noise.std = share * self._full_encoder_std
         low, high = self._full_camera["angle_offset_range"]
         self._camera["angle_offset_range"] = (share * low, share * high)
         self._camera["angle_noise_std"] = share * self._full_camera["angle_noise_std"]
         self._camera["speed_noise_std"] = share * self._full_camera["speed_noise_std"]
-        return share
+
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        env_ids: torch.Tensor,
+        reward_term: str,
+        grow_above: float,
+        shrink_below: float,
+        step: float,
+        interval_steps: int,
+        start_share: float,
+    ) -> dict[str, float]:
+        """Update the running reward with the episodes that just ended and adapt the disturbances.
+
+        Args:
+            env: The environment.
+            env_ids: Environments that are being reset, i.e. whose episode just ended (or a slice for all).
+            reward_term: Name of the reward term that measures how well the policy copes.
+            grow_above: The disturbances grow if the reward is above this value. In the unit of
+                the training log: weighted reward per second, averaged over the episode length.
+            shrink_below: The disturbances shrink if the reward is below this value.
+            step: By how much the share changes at once.
+            interval_steps: Control steps of the training between two changes.
+            start_share: Share at the start of the training. Read once, in ``__init__``.
+
+        Returns:
+            The current share of the full disturbances (0 to 1) and the running reward. Both are logged.
+        """
+        sums = env.reward_manager._episode_sums[reward_term][env_ids]
+        if sums.numel() > 0:
+            finished = (sums / env.max_episode_length_s).mean().item()
+            # one full turnover of the environments replaces the running mean
+            self._score += (finished - self._score) * min(sums.numel() / env.num_envs, 1.0)
+        if env.common_step_counter >= self._next_change:
+            self._next_change = env.common_step_counter + interval_steps
+            if self._score > grow_above:
+                self._share = min(self._share + step, 1.0)
+            elif self._score < shrink_below:
+                self._share = max(self._share - step, 0.0)
+            self._set_share(self._share)
+        return {"share": self._share, "score": self._score}
 
 
 class MotorTorqueAction(JointEffortAction):

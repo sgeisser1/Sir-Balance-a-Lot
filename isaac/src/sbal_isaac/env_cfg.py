@@ -33,13 +33,13 @@ from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
 from .mdp import (
     MotorTorqueActionCfg,
+    adapt_sensor_noise,
     camera_rod_state,
     fell_after_standing,
     friction_factor,
     joint_pos_sin_cos,
     last_motor_command,
     pendulum_energy,
-    ramp_sensor_noise,
     reset_some_to_hanging,
     standing,
     standing_centered,
@@ -96,10 +96,16 @@ CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switch
 CAMERA_SPEED_NOISE = 0.3  # [rad/s] standard deviation; 0.0 switches it off
 CAMERA_DELAY_STEPS = (1, 2)  # in policy steps of 10 ms: 10 or 20 ms; (0, 0) switches it off
 CAMERA_DELAY_HOLD = 1.0  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
-# The sensor disturbances (encoder and camera noise, camera offset) grow during the training:
-# none up to the first step, full size from the second on. One iteration is 16 control steps,
-# so this is iteration 500 to 3000. (0, 0) means full size from the start.
-SENSOR_NOISE_RAMP_STEPS = (8_000, 48_000)
+# The sensor disturbances (encoder and camera noise, camera offset) grow while the policy copes:
+# every SENSOR_NOISE_INTERVAL control steps their share of the full size goes up by
+# SENSOR_NOISE_STEP if the finished episodes earned more than SENSOR_NOISE_GROW_ABOVE of the
+# reward for an upright rod, and down if they earned less than SENSOR_NOISE_SHRINK_BELOW.
+# A policy that only swings earns about 0.67, one that stands 0.9 or more.
+SENSOR_NOISE_START_SHARE = 0.0  # 1.0 means full size from the start
+SENSOR_NOISE_GROW_ABOVE = 0.85
+SENSOR_NOISE_SHRINK_BELOW = 0.75
+SENSOR_NOISE_STEP = 0.05
+SENSOR_NOISE_INTERVAL = 1_600  # control steps = 100 iterations, so none to full takes 2000 iterations at best
 
 # Which joints a term looks at. Joint order is always [disk, rod] = [alpha, beta].
 DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
@@ -340,8 +346,15 @@ class CurriculumCfg:
     """What gets harder during the training."""
 
     sensor_noise = CurrTerm(
-        func=ramp_sensor_noise,
-        params={"start_step": SENSOR_NOISE_RAMP_STEPS[0], "end_step": SENSOR_NOISE_RAMP_STEPS[1]},
+        func=adapt_sensor_noise,
+        params={
+            "reward_term": "rod_upright",
+            "grow_above": SENSOR_NOISE_GROW_ABOVE,
+            "shrink_below": SENSOR_NOISE_SHRINK_BELOW,
+            "step": SENSOR_NOISE_STEP,
+            "interval_steps": SENSOR_NOISE_INTERVAL,
+            "start_share": SENSOR_NOISE_START_SHARE,
+        },
     )
 
 

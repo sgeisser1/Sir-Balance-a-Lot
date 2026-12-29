@@ -20,7 +20,6 @@ FRICTION_RANGE = (0.3, 3.0)
 TORQUE_GAIN_RANGE = (0.9, 1.1)
 COGGING_AMPLITUDE_RANGE = (0.005, 0.015)  # [Nm]
 CAMERA_DELAY_STEPS = (2, 6)
-NOISE_RAMP_STEPS = (100_000, 200_000)  # control steps; the tests never get there, so they run without sensor noise
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +37,6 @@ def env():
     cfg.actions.motor_torque.cogging_amplitude_range = COGGING_AMPLITUDE_RANGE
     cfg.observations.policy.rod_camera.delay_min_lag = CAMERA_DELAY_STEPS[0]
     cfg.observations.policy.rod_camera.delay_max_lag = CAMERA_DELAY_STEPS[1]
-    cfg.curriculum.sensor_noise.params.update(start_step=NOISE_RAMP_STEPS[0], end_step=NOISE_RAMP_STEPS[1])
     environment = gym.make("Sbal-Disk-Rod", cfg=cfg)
     yield environment
     environment.close()
@@ -105,35 +103,45 @@ def test_critic_sees_true_state(env) -> None:
     assert critic[:, 7:9].abs().max() > 0.01  # the friction is randomized, so not all at the nominal value
 
 
-def test_sensor_noise_grows_during_training(env) -> None:
-    """The sensor disturbances are zero before the ramp, half in its middle and full after it."""
+def test_sensor_noise_follows_the_reward(env) -> None:
+    """The sensor disturbances grow while the episodes earn enough, shrink when they earn too little."""
     unwrapped = env.unwrapped
     policy = unwrapped.observation_manager.cfg.policy  # the copy the observations are computed from
-    start, end = NOISE_RAMP_STEPS
-    steps_before = unwrapped.common_step_counter
+    sums = unwrapped.reward_manager._episode_sums["rod_upright"]
+    step, interval = env_cfg.SENSOR_NOISE_STEP, env_cfg.SENSOR_NOISE_INTERVAL
+    steps_before, sums_before = unwrapped.common_step_counter, sums.clone()
     no_torque = torch.zeros(NUM_ENVS, 1, device=unwrapped.device)
 
+    def share_after(reward: float, counter: int) -> float:
+        """Let all episodes end with the given reward per second at the given training step."""
+        sums[:] = reward * unwrapped.max_episode_length_s
+        unwrapped.common_step_counter = counter
+        unwrapped.curriculum_manager.compute()
+        return unwrapped.curriculum_manager._curriculum_state["sensor_noise"]["share"]
+
     def encoder_error() -> torch.Tensor:
-        """Step once and return observed minus true disk speed of the newest step."""
+        """Step once and return the largest difference of observed and true disk speed."""
         obs, *_ = env.step(no_torque)
         newest = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)[:, -1]
-        return newest[:, 2] - robot_data(env).joint_vel.torch[:, DISK]
+        return (newest[:, 2] - robot_data(env).joint_vel.torch[:, DISK]).abs().max()
 
     try:
-        for step, share in ((0, 0.0), (start, 0.0), ((start + end) // 2, 0.5), (end, 1.0), (2 * end, 1.0)):
-            unwrapped.common_step_counter = step
-            unwrapped.curriculum_manager.compute()
-            # the observation itself must be exact without noise and off with noise
-            error = encoder_error().abs().max()
-            assert error < 1e-5 if share == 0.0 else error > 1e-4
-            assert policy.disk_speed.noise.std == pytest.approx(share * env_cfg.ENCODER_SPEED_NOISE)
-            assert policy.rod_camera.params["angle_noise_std"] == pytest.approx(share * env_cfg.CAMERA_ANGLE_NOISE)
-            assert policy.rod_camera.params["speed_noise_std"] == pytest.approx(share * env_cfg.CAMERA_SPEED_NOISE)
-            offset = policy.rod_camera.params["angle_offset_range"]
-            assert offset == pytest.approx(tuple(share * x for x in env_cfg.CAMERA_ANGLE_OFFSET_RANGE))
+        assert encoder_error() < 1e-5  # no noise at the start
+        counter = 10 * interval
+        assert share_after(0.95, counter) == pytest.approx(step)  # good enough: grows
+        assert share_after(0.95, counter + 1) == pytest.approx(step)  # but only once per interval
+        assert policy.disk_speed.noise.std == pytest.approx(step * env_cfg.ENCODER_SPEED_NOISE)
+        assert policy.rod_camera.params["angle_noise_std"] == pytest.approx(step * env_cfg.CAMERA_ANGLE_NOISE)
+        assert policy.rod_camera.params["speed_noise_std"] == pytest.approx(step * env_cfg.CAMERA_SPEED_NOISE)
+        offset = policy.rod_camera.params["angle_offset_range"]
+        assert offset == pytest.approx(tuple(step * x for x in env_cfg.CAMERA_ANGLE_OFFSET_RANGE))
+        unwrapped.common_step_counter = counter + 1  # keep the next step inside the interval
+        assert encoder_error() > 1e-5  # the observation itself is off now
+        assert share_after(0.80, counter + 2 * interval) == pytest.approx(step)  # in between: stays
+        assert share_after(0.50, counter + 4 * interval) == pytest.approx(0.0)  # too little: shrinks
     finally:
+        sums[:] = sums_before
         unwrapped.common_step_counter = steps_before
-        unwrapped.curriculum_manager.compute()
 
 
 def test_positive_action_turns_disk_counter_clockwise(env) -> None:
