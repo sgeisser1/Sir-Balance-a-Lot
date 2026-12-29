@@ -18,6 +18,7 @@ import math
 import isaaclab.sim as sim_utils
 from isaaclab.assets import ArticulationCfg, AssetBaseCfg
 from isaaclab.envs import ManagerBasedRLEnvCfg, mdp
+from isaaclab.managers import CurriculumTermCfg as CurrTerm
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
 from isaaclab.managers import ObservationTermCfg as ObsTerm
@@ -34,9 +35,11 @@ from .mdp import (
     MotorTorqueActionCfg,
     camera_rod_state,
     fell_after_standing,
+    friction_factor,
     joint_pos_sin_cos,
     last_motor_command,
     pendulum_energy,
+    ramp_sensor_noise,
     reset_some_to_hanging,
     standing,
     standing_centered,
@@ -91,8 +94,12 @@ ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
 CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
 CAMERA_SPEED_NOISE = 0.3  # [rad/s] standard deviation; 0.0 switches it off
-CAMERA_DELAY_STEPS = (1, 3)  # in policy steps of 10 ms: 20 ms give or take 10 ms; (0, 0) switches it off
-CAMERA_DELAY_HOLD = 0.5  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
+CAMERA_DELAY_STEPS = (1, 2)  # in policy steps of 10 ms: 10 or 20 ms; (0, 0) switches it off
+CAMERA_DELAY_HOLD = 1.0  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
+# The sensor disturbances (encoder and camera noise, camera offset) grow during the training:
+# none up to the first step, full size from the second on. One iteration is 16 control steps,
+# so this is iteration 500 to 3000. (0, 0) means full size from the start.
+SENSOR_NOISE_RAMP_STEPS = (8_000, 48_000)
 
 # Which joints a term looks at. Joint order is always [disk, rod] = [alpha, beta].
 DISK = SceneEntityCfg("robot", joint_names=[DISK_JOINT], preserve_order=True)
@@ -170,7 +177,39 @@ class ObservationsCfg:
             self.history_length = OBSERVATION_HISTORY
             self.history_order = "time"  # step by step, oldest first, each step in the order above
 
+    @configclass
+    class CriticCfg(ObsGroup):
+        """What the critic sees: the true state and the friction, without noise, offset or delay.
+
+        The critic only judges states during the training and is not needed on the real rig,
+        so it may use what only the simulation knows.
+        """
+
+        # [sin(alpha), sin(beta), cos(alpha), cos(beta)]
+        angles = ObsTerm(func=joint_pos_sin_cos, params={"asset_cfg": BOTH})
+        # [alpha_dot, beta_dot] in rad/s
+        speeds = ObsTerm(func=mdp.joint_vel, params={"asset_cfg": BOTH})
+        last_command = ObsTerm(
+            func=last_motor_command, params={"action_name": "motor_torque", "torque_max": TORQUE_MAX}
+        )
+        # log of the dry friction of [disk, rod bearing] relative to the system config
+        friction = ObsTerm(
+            func=friction_factor,
+            params={
+                "asset_cfg": BOTH,
+                "nominal": (
+                    SYSTEM_CONFIG["disk"]["friction_coulomb_alpha"],
+                    SYSTEM_CONFIG["rod"]["friction_coulomb_beta"],
+                ),
+            },
+        )
+
+        def __post_init__(self) -> None:
+            self.enable_corruption = False
+            self.concatenate_terms = True
+
     policy: PolicyCfg = PolicyCfg()
+    critic: CriticCfg = CriticCfg()
 
 
 @configclass
@@ -297,6 +336,16 @@ class TerminationsCfg:
 
 
 @configclass
+class CurriculumCfg:
+    """What gets harder during the training."""
+
+    sensor_noise = CurrTerm(
+        func=ramp_sensor_noise,
+        params={"start_step": SENSOR_NOISE_RAMP_STEPS[0], "end_step": SENSOR_NOISE_RAMP_STEPS[1]},
+    )
+
+
+@configclass
 class DiskRodEnvCfg(ManagerBasedRLEnvCfg):
     """Everything together, plus timing and physics."""
 
@@ -306,6 +355,7 @@ class DiskRodEnvCfg(ManagerBasedRLEnvCfg):
     events: EventCfg = EventCfg()
     rewards: RewardsCfg = RewardsCfg()
     terminations: TerminationsCfg = TerminationsCfg()
+    curriculum: CurriculumCfg = CurriculumCfg()
 
     def __post_init__(self) -> None:
         """Set timing, physics and the viewer camera."""

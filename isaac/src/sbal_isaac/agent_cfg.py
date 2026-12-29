@@ -15,7 +15,8 @@ class DiskRodPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     max_iterations = 300  # number of "collect, then update" rounds
     save_interval = 50  # iterations between checkpoints
     experiment_name = "disk_rod"  # log folder: logs/rsl_rl/disk_rod
-    obs_groups = {"actor": ["policy"], "critic": ["policy"]}  # observation group (env_cfg.py) per network
+    # observation group (env_cfg.py) per network: the critic sees the true state, the actor only the sensors
+    obs_groups = {"actor": ["policy"], "critic": ["critic"]}
     actor = RslRlMLPModelCfg(
         hidden_dims=[32, 32],  # neurons per hidden layer
         activation="elu",  # or "tanh", "relu"

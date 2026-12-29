@@ -20,6 +20,7 @@ FRICTION_RANGE = (0.3, 3.0)
 TORQUE_GAIN_RANGE = (0.9, 1.1)
 COGGING_AMPLITUDE_RANGE = (0.005, 0.015)  # [Nm]
 CAMERA_DELAY_STEPS = (2, 6)
+NOISE_RAMP_STEPS = (100_000, 200_000)  # control steps; the tests never get there, so they run without sensor noise
 
 
 @pytest.fixture(scope="module")
@@ -37,6 +38,7 @@ def env():
     cfg.actions.motor_torque.cogging_amplitude_range = COGGING_AMPLITUDE_RANGE
     cfg.observations.policy.rod_camera.delay_min_lag = CAMERA_DELAY_STEPS[0]
     cfg.observations.policy.rod_camera.delay_max_lag = CAMERA_DELAY_STEPS[1]
+    cfg.curriculum.sensor_noise.params.update(start_step=NOISE_RAMP_STEPS[0], end_step=NOISE_RAMP_STEPS[1])
     environment = gym.make("Sbal-Disk-Rod", cfg=cfg)
     yield environment
     environment.close()
@@ -84,6 +86,43 @@ def test_observation_history(env) -> None:
     assert torch.allclose(steps[:, -3:, 6], torch.tensor([0.1, 0.2, 1.0]).expand(NUM_ENVS, 3))
     true_sin = torch.sin(robot_data(env).joint_pos.torch[:, DISK])
     assert torch.allclose(steps[:, -1, 0], true_sin, atol=1e-5)
+
+
+def test_critic_sees_true_state(env) -> None:
+    """The critic gets angles, speeds, last command and friction, exact and without delay."""
+    env.reset()
+    for _ in range(5):
+        obs, *_ = env.step(torch.full((NUM_ENVS, 1), 0.3, device=env.unwrapped.device))
+    critic = obs["critic"]  # [sin alpha, sin beta, cos alpha, cos beta, alpha_dot, beta_dot, command, 2 x friction]
+    assert critic.shape == (NUM_ENVS, 9)
+    data = robot_data(env)
+    assert torch.allclose(critic[:, 0:2], torch.sin(data.joint_pos.torch), atol=1e-5)
+    assert torch.allclose(critic[:, 2:4], torch.cos(data.joint_pos.torch), atol=1e-5)
+    assert torch.allclose(critic[:, 4:6], data.joint_vel.torch, atol=1e-5)
+    assert torch.allclose(critic[:, 6], torch.full((NUM_ENVS,), 0.3))
+    low, high = (math.log(x) for x in FRICTION_RANGE)
+    assert (critic[:, 7:9] >= low - 1e-3).all() and (critic[:, 7:9] <= high + 1e-3).all()
+    assert critic[:, 7:9].abs().max() > 0.01  # the friction is randomized, so not all at the nominal value
+
+
+def test_sensor_noise_grows_during_training(env) -> None:
+    """The sensor disturbances are zero before the ramp, half in its middle and full after it."""
+    unwrapped = env.unwrapped
+    policy = unwrapped.cfg.observations.policy
+    start, end = NOISE_RAMP_STEPS
+    steps_before = unwrapped.common_step_counter
+    try:
+        for step, share in ((0, 0.0), (start, 0.0), ((start + end) // 2, 0.5), (end, 1.0), (2 * end, 1.0)):
+            unwrapped.common_step_counter = step
+            unwrapped.curriculum_manager.compute()
+            assert policy.disk_speed.noise.std == pytest.approx(share * env_cfg.ENCODER_SPEED_NOISE)
+            assert policy.rod_camera.params["angle_noise_std"] == pytest.approx(share * env_cfg.CAMERA_ANGLE_NOISE)
+            assert policy.rod_camera.params["speed_noise_std"] == pytest.approx(share * env_cfg.CAMERA_SPEED_NOISE)
+            offset = policy.rod_camera.params["angle_offset_range"]
+            assert offset == pytest.approx(tuple(share * x for x in env_cfg.CAMERA_ANGLE_OFFSET_RANGE))
+    finally:
+        unwrapped.common_step_counter = steps_before
+        unwrapped.curriculum_manager.compute()
 
 
 def test_positive_action_turns_disk_counter_clockwise(env) -> None:

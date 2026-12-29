@@ -107,6 +107,7 @@ def record(checkpoints: list[Path], duration: float) -> tuple[np.ndarray, np.nda
     cfg.sim.device = "cpu"
     cfg.episode_length_s = duration + 1.0  # no reset during the recording ...
     cfg.terminations.rod_fell = None  # ... also not when a rod falls: the video shall show it
+    cfg.curriculum = None  # the sensors have their full disturbances from the first step
     cfg.sim.visualizer_cfgs = [
         NewtonGLVisualizerCfg(
             window_width=RENDER_SIZE,

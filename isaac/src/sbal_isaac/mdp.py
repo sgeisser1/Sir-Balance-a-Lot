@@ -23,13 +23,32 @@ from isaaclab.utils.math import sample_uniform
 if TYPE_CHECKING:
     from isaaclab.assets import Articulation
     from isaaclab.envs import ManagerBasedRLEnv
-    from isaaclab.managers import ObservationTermCfg, TerminationTermCfg
+    from isaaclab.managers import CurriculumTermCfg, ObservationTermCfg, TerminationTermCfg
 
 
 def _angle_sum(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """Return the sum of the selected joint angles [rad], shape ``(num_envs,)``."""
     asset: Articulation = env.scene[asset_cfg.name]
     return asset.data.joint_pos.torch[:, asset_cfg.joint_ids].sum(dim=1)
+
+
+def friction_factor(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, nominal: tuple[float, ...]) -> torch.Tensor:
+    """Observe how much dry friction each selected joint has, compared with the system config.
+
+    Only the simulation knows this, so it is for the critic, not for the policy.
+
+    Args:
+        env: The environment.
+        asset_cfg: The robot with the joints selected.
+        nominal: Coulomb friction of each selected joint from the system config [Nm].
+
+    Returns:
+        The natural logarithm of ``friction / nominal`` per joint (0 = as in the config),
+        shape ``(num_envs, joints)``.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    friction = asset.data.joint_friction_coeff.torch[:, asset_cfg.joint_ids]
+    return torch.log(friction / torch.tensor(nominal, device=friction.device))
 
 
 def last_motor_command(env: ManagerBasedRLEnv, action_name: str, torque_max: float) -> torch.Tensor:
@@ -259,6 +278,48 @@ class fell_after_standing(ManagerTermBase):
         self._steps_up = torch.where(is_up, self._steps_up + 1, torch.zeros_like(self._steps_up))
         self._has_stood |= self._steps_up * env.step_dt >= up_time
         return self._has_stood & (closeness < torch.cos(torch.tensor(fall_angle)))
+
+
+class ramp_sensor_noise(ManagerTermBase):
+    """Let the sensor disturbances grow during the training, from none to the configured values.
+
+    Without noise the policy first learns to swing up and stand; then it gets used to the noise
+    step by step. Scaled are the encoder speed noise and the camera's angle offset, angle noise
+    and speed noise. The camera delay is not scaled.
+
+    Without this term (``cfg.curriculum = None``) the sensors have their full disturbances.
+    """
+
+    def __init__(self, cfg: CurriculumTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        policy = env.cfg.observations.policy
+        self._encoder_noise = policy.disk_speed.noise
+        self._camera = policy.rod_camera.params
+        self._full_encoder_std = self._encoder_noise.std
+        self._full_camera = {
+            name: self._camera[name] for name in ("angle_offset_range", "angle_noise_std", "speed_noise_std")
+        }
+
+    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, start_step: int, end_step: int) -> float:
+        """Set the disturbances for the current point of the training.
+
+        Args:
+            env: The environment.
+            env_ids: Environments that are being reset. Not used: the disturbances are the same for all.
+            start_step: Control step of the training up to which there are no disturbances.
+            end_step: Control step of the training from which the disturbances are at full size.
+
+        Returns:
+            The current share of the full disturbances, between 0 and 1. It is logged.
+        """
+        share = (env.common_step_counter - start_step) / max(end_step - start_step, 1)
+        share = min(max(share, 0.0), 1.0)
+        self._encoder_noise.std = share * self._full_encoder_std
+        low, high = self._full_camera["angle_offset_range"]
+        self._camera["angle_offset_range"] = (share * low, share * high)
+        self._camera["angle_noise_std"] = share * self._full_camera["angle_noise_std"]
+        self._camera["speed_noise_std"] = share * self._full_camera["speed_noise_std"]
+        return share
 
 
 class MotorTorqueAction(JointEffortAction):

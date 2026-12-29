@@ -46,6 +46,7 @@ def rollout(policy_path: Path, start_deg: tuple[float, float], duration: float) 
     cfg = env_cfg.DiskRodEnvCfg()
     cfg.sim.device = "cpu"
     cfg.terminations.rod_fell = None  # a falling rod shall show in the plot, not restart the episode
+    cfg.curriculum = None  # the sensors have their full disturbances from the first step
     cfg.sim.device = "cpu"
     env = gym.make("Sbal-Disk-Rod", cfg=cfg).unwrapped
     env.reset()
