@@ -22,7 +22,11 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 
 2026-12-28_17-22-40   from scratch, iterations 0 to 16600 (stopped), everything randomized
 
-2026-12-28_22-55-12   from scratch, iterations 0 to 9999, everything randomized, camera delay about 20 ms
+2026-12-28_22-55-12   from scratch, iterations 0 to 3950 (stopped), everything randomized, camera delay about 20 ms
+
+2026-12-28_23-43-02_probeA_physics_only            from scratch, iterations 0 to 2999
+2026-12-29_00-19-44_probeB_plus_sensor_noise       from scratch, iterations 0 to 2999
+2026-12-29_01-04-33_probeC_plus_delay_10_or_20ms   from scratch, iterations 0 to 2999
 ```
 
 ## Runs
@@ -39,7 +43,10 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-28_00-34-36` | `27_22-44-47/model_9999` | 9999 to 29998 | `5a1a324` | Nothing, only more iterations, to reach about as many as the chained runs. |
 | `2026-12-28_14-09-34` | nothing | 0 to 9999 | `22abc52` | The policy sees the last 5 control steps (0.05 s) instead of one, and in each step also its last motor command: 35 inputs instead of 6. New termination `too_fast` (a joint above 100 rad/s), see below. |
 | `2026-12-28_17-22-40` | nothing | 0 to 16600, stopped | `5cc8191` | All randomization on: rod and disk mass x 0.8 to 1.2, rotor inertia x 0.5 to 2, torque gain x 0.9 to 1.1, cogging x 0.5 to 1.5 (nominal 0.01 Nm, a placeholder), encoder speed noise 0.1 rad/s, camera offset +-0.02 rad, angle noise 0.01 rad, speed noise 0.3 rad/s, delay 20 to 60 ms. Friction x 0.3 to 3 as before. |
-| `2026-12-28_22-55-12` | nothing | 0 to 9999 | `b0bb8f5` | Camera delay 10 to 30 ms (1 to 3 steps), redrawn at each step with a chance of 0.5, instead of 20 to 60 ms fixed per episode. Everything else as in `28_17-22-40`. |
+| `2026-12-28_22-55-12` | nothing | 0 to 3950, stopped | `b0bb8f5` | Camera delay 10 to 30 ms (1 to 3 steps), redrawn at each step with a chance of 0.5, instead of 20 to 60 ms fixed per episode. Everything else as in `28_17-22-40`. |
+| `2026-12-28_23-43-02_probeA_physics_only` | nothing | 0 to 2999 | `b0bb8f5` plus command-line overrides | Probe: physics randomized, all sensor disturbances off (noise, offset and delay set to zero on the command line). |
+| `2026-12-29_00-19-44_probeB_plus_sensor_noise` | nothing | 0 to 2999 | `b0bb8f5` plus command-line overrides | Probe: as A, plus sensor noise and camera offset. No delay. |
+| `2026-12-29_01-04-33_probeC_plus_delay_10_or_20ms` | nothing | 0 to 2999 | `b0bb8f5` plus command-line overrides | Probe: as B, plus a camera delay of 1 or 2 steps, fixed per episode. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -61,7 +68,7 @@ during the last 3 of 10 s.
 | `28_00-34-36/model_29998` | 64 of 64 | not measured | 0.99° | 23.4° | 2 of 64 robots let the rod fall once. Disk swings slowly, period about 3 s, about 18° off the top. |
 | `28_14-09-34/model_9999` | 64 of 64 | not measured | 0.47° | 3.7° | No robot lets the rod fall. Disk rests about 2° off the top. |
 | `28_17-22-40/model_16600` | not measured | – | – | – | Did not learn to stand, see below. |
-| `28_22-55-12/model_9999` | open | open | open | open | |
+| `28_22-55-12/model_3950` | not measured | – | – | – | Did not learn to stand, see below. |
 
 The first two rows ran for 9 s instead of 10 s.
 
@@ -216,6 +223,42 @@ The camera delay stands out. The test shows what upsets a policy that never saw 
 that the delay also keeps a new policy from learning is likely, not proven. The next run keeps
 everything on and shortens the delay to about 20 ms with jitter, the estimate for the real camera.
 
+### Which group of disturbances stops the learning (probes A, B, C)
+
+The run with the shorter camera delay (`28_22-55-12`) got stuck like the one before (mean reward
+11.7 at iteration 3000). Three probes of 3000 iterations each then narrowed it down:
+
+| Probe | Switched on | Mean reward at 1000 / 2000 / 3000 | Reward for standing at the end |
+|---|---|---|---|
+| A | physics only | 19.8 / 21.4 / 21.3 | 0.31 |
+| B | A plus sensor noise and camera offset | 11.5 / 11.0 / 11.9 | 0.001 |
+| C | B plus camera delay of 10 or 20 ms | 11.7 / 12.3 / 12.0 | 0.001 |
+
+The randomized physics is learnable. The sensor noise and offset alone stop the learning; the
+delay is not needed for that.
+
+### How much reward a standing policy earns under sensor noise
+
+`28_14-09-34/model_9999` stands well but never saw sensor noise. 512 robots, 10 s, starts as in
+training, no delay, friction randomized, on the CPU:
+
+| Sensor disturbance | Reward per 10 s | Reward for standing (of 0.5) | Falls per robot | Rod speed (median) |
+|---|---|---|---|---|
+| none | 22.9 | 0.30 | 0.01 | 0.05 rad/s |
+| camera angle noise 0.01 rad | 21.1 | 0.21 | 0.00 | 0.17 rad/s |
+| encoder speed noise 0.1 rad/s | 19.2 | 0.12 | 0.01 | 0.38 rad/s |
+| camera offset +-0.02 rad | 18.8 | 0.17 | 0.14 | 0.30 rad/s |
+| camera speed noise 0.3 rad/s | 15.8 | 0.04 | 0.28 | 0.99 rad/s |
+| all four | 13.9 | 0.03 | 0.57 | 1.16 rad/s |
+
+With all four the rod is still up most of the time (reward for upright 0.92 of 1.0), but the
+noise in the speeds shakes it at about 1.2 rad/s. The reward for standing asks for less than
+0.2 rad/s (`speed_scale`), so it pays almost nothing, and the falls cost 2.9 per 10 s. A policy
+that stands this way earns 13.9, the stuck policies that only swing earn about 12. So with these
+noise levels standing is hardly worth more than swinging, and trying to stand is punished by the
+fall penalty. This explains why the learning stops, as far as a test with a policy that was not
+trained for the noise can. The camera speed noise has the largest share.
+
 ### Why the termination `too_fast` exists
 
 The first two attempts of the run with memory (`2026-12-28_13-59-15` and `2026-12-28_14-02-10`)
@@ -228,6 +271,10 @@ hit the same problem and did not, by chance.
 
 ## Open questions
 
+- How does a policy learn to stand with sensor noise? Candidates: a critic that sees the true
+  state, sensor noise that grows during the training, speeds computed from the angles as on the
+  real rig, a reward that does not ask for more stillness than the noise allows.
+- What are the real noise levels of encoder and camera? All current values are guesses.
 - The policy with memory handles the whole friction range. Which part is needed: the five steps,
   the last motor command, or both? And is a history of five steps the right length?
 - Would the randomized run recover with more iterations or a narrower range, e.g. (0.5, 2.0)?
