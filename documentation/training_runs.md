@@ -4,6 +4,33 @@ Which run builds on which, what changed, and what came out. The runs themselves 
 `isaac/logs/rsl_rl/disk_rod/<run>/` and are not in Git, so this file is the only shared record.
 All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 robots.
 
+## Which strategy learns to stand
+
+The task with every disturbance on (randomized physics, sensor noise and offset, camera delay)
+was tried in three ways. The details are in the result sections further down.
+
+![Reward for standing of the probe runs, grouped by strategy](training_strategies.png)
+
+| Strategy | Runs | Iterations | Reward for standing at the end (of 0.5) | Mean reward at the end |
+|---|---|---|---|---|
+| 1 Everything on from the start | `28_17-22-40` | 16600 | 0.001 | 11 |
+| 1 Sensor noise from the start, no delay | probe B | 3000 | 0.001 | 11.9 |
+| 1 Everything on, critic sees the true state | probe D | 3000 | 0.001 | 11.9 |
+| 2 No sensor noise, no delay | probes A, F | 3000, 2000 | 0.31, 0.32 | 21.3, 23.3 |
+| 2 No sensor noise, delay always 10 ms | probe I | 2000 | 0.33 | 19.6 |
+| 2 No sensor noise, delay always 20 ms | probes J, J2 | 6000 | 0.33 | 22.9 |
+| 2 No sensor noise, delay 10 or 20 ms | probe G | 2000 | 0.0005 | 11.7 |
+| 3 Step by step: delay 20 ms, then 10 or 20 ms, then noise growing to full | probes J, J2, L, M | 11000 | 0.12 | 18.0 |
+
+- Strategy 1 never finds standing. A policy that only swings earns a mean reward of about 12.
+- Strategy 2 shows that the delay alone only postpones standing: it appears at about iteration
+  750 without delay, 1500 with 10 ms and 2300 with 20 ms.
+- Strategy 3 is the only one that stands with everything on. Each new disturbance costs reward
+  at first; the stages were too short for the policy to settle.
+
+All numbers are from the training log (with exploration noise), one seed per run. The figure is
+made from the TensorBoard logs and is not regenerated automatically.
+
 ## Lineage
 
 ```
@@ -42,6 +69,9 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed (listed above)
   └─ 2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms       iterations 1999 to 3998
 
+2026-12-29_19-18-52_stage1_delay_20ms_no_noise   from scratch, iterations 0 to 4999 (running)
+  └─ <date>_stage2_delay_mix_noise_ramp                       iterations 4999 to 14998 (planned)
+
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
 ```
@@ -76,6 +106,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-29_13-40-09_probeJ2_from_J_delay_20ms_fixed` | `probeJ/model_1999` | 1999 to 5998 | `f4418f2` plus command-line overrides | Probe: J continued with the same settings (delay always 20 ms, no sensor noise). |
 | `2026-12-29_14-29-37_probeL_from_J2_delay_10_or_20ms` | `probeJ2/model_5998` | 5998 to 7997 | `c605dfb` plus command-line overrides | Probe: the policy that stands with 20 ms gets the delay of 1 or 2 steps, fixed per episode. No sensor noise. |
 | `2026-12-29_14-53-54_probeM_from_L_noise_ramp` | `probeL/model_7997` | 7997 to 10996 | `c605dfb` plus command-line overrides | Probe: sensor noise grows from zero to full over the first 2000 iterations of this run (`start_step=0 end_step=32000`), then 1000 iterations with full noise. Delay 1 or 2 steps. |
+| `2026-12-29_19-18-52_stage1_delay_20ms_no_noise` | nothing | 0 to 4999 | `928720b` plus command-line overrides | Long run, stage 1: delay always 20 ms (`rod_camera.delay_min_lag=2 delay_max_lag=2`), no sensor noise (ramp start moved to step 1e8). Strategy 3 with longer stages. |
+| `<date>_stage2_delay_mix_noise_ramp` | stage 1, last checkpoint | 4999 to 14998 | `928720b` plus command-line overrides | Long run, stage 2: delay 1 or 2 steps; sensor noise zero for 2000 iterations, grows to full over the next 4000 (`start_step=32000 end_step=96000`), then 4000 iterations with full noise. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
