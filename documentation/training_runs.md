@@ -35,6 +35,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms from scratch, iterations 0 to 1999
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed from scratch, iterations 0 to 1999
 2026-12-29_12-51-42_probeJ_critic_no_noise_delay_20ms_fixed from scratch, iterations 0 to 1999
+  └─ 2026-12-29_13-40-09_probeJ2_from_J_delay_20ms_fixed      iterations 1999 to 5998
 
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed (listed above)
   └─ 2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms       iterations 1999 to 3998
@@ -70,6 +71,7 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed` | nothing | 0 to 1999 | `86b11f3` plus command-line overrides | Probe: as G, but the delay is always 1 step (10 ms). |
 | `2026-12-29_12-51-42_probeJ_critic_no_noise_delay_20ms_fixed` | nothing | 0 to 1999 | `48f03d6` plus command-line overrides | Probe: as I, but the delay is always 2 steps (20 ms). |
 | `2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms` | `probeI/model_1999` | 1999 to 3998 | `48f03d6` plus command-line overrides | Probe: the policy of I, which stands with 10 ms, gets the delay of 1 or 2 steps. No sensor noise. |
+| `2026-12-29_13-40-09_probeJ2_from_J_delay_20ms_fixed` | `probeJ/model_1999` | 1999 to 5998 | `f4418f2` plus command-line overrides | Probe: J continued with the same settings (delay always 20 ms, no sensor noise). |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -321,14 +323,18 @@ To separate the 20 ms as such from not knowing whether the delay is 10 or 20 ms:
 | J | from scratch | always 20 ms | 11.8 / 12.1 / 11.8 / 12.5 | 0.001 |
 | K | policy of I (stands with 10 ms) | 10 or 20 ms | 11.4 / 14.4 / 12.1 / 10.7 | 0.05 |
 
-- A fixed delay of 20 ms is not learned within 2000 iterations (J). So the 20 ms are the
-  obstacle, not the uncertainty. I needed about 1400 iterations for 10 ms, so J may only need
-  longer; this is not tested yet.
+- A fixed delay of 20 ms is not learned within 2000 iterations (J), but it is learned soon
+  after: the continuation J2 reaches a mean reward of 21.9 at iteration 2500 and stays at 22.6
+  to 23.6 up to iteration 6000, reward for standing 0.33, as good as without delay. So the delay
+  does not make standing impossible, it makes it later to find: about iteration 750 without
+  delay, 1400 with 10 ms, 2000 to 2500 with 20 ms. Probes of 2000 iterations were too short.
 - K stands a little (0.05 of 0.5), presumably the robots with 10 ms, and gets worse over time.
 - A rough estimate of why 20 ms are hard: the rod alone (11.2 g, centre of mass 66 mm from the
   hinge) falls with a time constant of about 0.1 s, and faster on the light disk, whose inertia
   is about that of the rod. A delay of 20 ms plus the 10 ms control step is a third of that or
-  more. A longer rod or a heavier tip would make the rod fall more slowly.
+  more. That is tight but, as J2 shows, enough.
+- Not tested yet: whether the mix of 10 or 20 ms is learned from a policy that stands with 20 ms,
+  and whether the earlier mixed probes (G, H, K) only needed more iterations.
 
 All probes are one seed each.
 
