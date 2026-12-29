@@ -292,7 +292,8 @@ class ramp_sensor_noise(ManagerTermBase):
 
     def __init__(self, cfg: CurriculumTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
-        policy = env.cfg.observations.policy
+        # the observation manager works on its own copy of the configuration, so change that one
+        policy = env.observation_manager.cfg.policy
         self._encoder_noise = policy.disk_speed.noise
         self._camera = policy.rod_camera.params
         self._full_encoder_std = self._encoder_noise.std

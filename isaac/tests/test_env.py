@@ -108,13 +108,24 @@ def test_critic_sees_true_state(env) -> None:
 def test_sensor_noise_grows_during_training(env) -> None:
     """The sensor disturbances are zero before the ramp, half in its middle and full after it."""
     unwrapped = env.unwrapped
-    policy = unwrapped.cfg.observations.policy
+    policy = unwrapped.observation_manager.cfg.policy  # the copy the observations are computed from
     start, end = NOISE_RAMP_STEPS
     steps_before = unwrapped.common_step_counter
+    no_torque = torch.zeros(NUM_ENVS, 1, device=unwrapped.device)
+
+    def encoder_error() -> torch.Tensor:
+        """Step once and return observed minus true disk speed of the newest step."""
+        obs, *_ = env.step(no_torque)
+        newest = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)[:, -1]
+        return newest[:, 2] - robot_data(env).joint_vel.torch[:, DISK]
+
     try:
         for step, share in ((0, 0.0), (start, 0.0), ((start + end) // 2, 0.5), (end, 1.0), (2 * end, 1.0)):
             unwrapped.common_step_counter = step
             unwrapped.curriculum_manager.compute()
+            # the observation itself must be exact without noise and off with noise
+            error = encoder_error().abs().max()
+            assert error < 1e-5 if share == 0.0 else error > 1e-4
             assert policy.disk_speed.noise.std == pytest.approx(share * env_cfg.ENCODER_SPEED_NOISE)
             assert policy.rod_camera.params["angle_noise_std"] == pytest.approx(share * env_cfg.CAMERA_ANGLE_NOISE)
             assert policy.rod_camera.params["speed_noise_std"] == pytest.approx(share * env_cfg.CAMERA_SPEED_NOISE)
