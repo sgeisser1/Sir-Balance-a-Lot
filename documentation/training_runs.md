@@ -33,6 +33,10 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 2026-12-29_10-01-10_probeE2_critic_and_noise_ramp           from scratch, iterations 0 to about 1770 (stopped)
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         from scratch, iterations 0 to 1999
 2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms from scratch, iterations 0 to 1999
+2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed from scratch, iterations 0 to 1999
+
+2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
+  └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
 ```
 
 ## Runs
@@ -58,6 +62,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-29_10-01-10_probeE2_critic_and_noise_ramp` | nothing | 0 to about 1770, stopped | `4535eab` | Probe: as D, but the sensor noise grows from zero at iteration 500 to full at iteration 3000. Delay 1 or 2 steps from the start. |
 | `2026-12-29_10-35-01_probeF_critic_no_noise_no_delay` | nothing | 0 to 1999 | `4535eab` plus command-line overrides | Probe: critic with true state, no sensor noise (ramp start moved to step 1e8), no delay. Probe A with the new critic. |
 | `2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms` | nothing | 0 to 1999 | `4535eab` plus command-line overrides | Probe: as F, plus the camera delay of 1 or 2 steps, fixed per episode. |
+| `2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms` | `probeF/model_1999` | 1999 to 3998 | `86b11f3` plus command-line overrides | Probe: the standing policy of F gets the camera delay of 1 or 2 steps. No sensor noise. |
+| `2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed` | nothing | 0 to 1999 | `86b11f3` plus command-line overrides | Probe: as G, but the delay is always 1 step (10 ms). |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -290,9 +296,22 @@ policy's noisy inputs, and the sensor noise can grow during the training (`ramp_
 - So there are two separate obstacles: the sensor noise (probe B, no delay) and the delay
   (probe G, no noise). Each one alone is enough.
 
-All probes are one seed each. Whether a delay of 10 to 20 ms can be balanced at all on this rig,
-or only cannot be found from scratch, is not known yet; the next step is to add the delay to a
-policy that already stands.
+Two more probes on the delay, both without sensor noise:
+
+| Probe | Start | Camera delay | Mean reward at 500 / 1000 / 1500 / 2000 (iterations of this run) | Reward for standing at the end |
+|---|---|---|---|---|
+| H | standing policy of F | 10 or 20 ms | 11.5 / 9.2 / 10.4 / 8.8 | 0.002 |
+| I | from scratch | always 10 ms | 11.7 / 12.7 / 16.2 / 19.6 | 0.33 |
+
+- A fixed delay of 10 ms is learnable (I), but standing appears later: between iteration 1250
+  and 1500 instead of 500 and 1000.
+- The delay of 10 or 20 ms breaks the standing policy of F (reward 7.6 at the start of H) and it
+  does not recover in 2000 iterations. Starting from a standing policy is not enough.
+- Open: is it the 20 ms as such, or not knowing whether the delay is 10 or 20 ms? Note that the
+  policy gets the disk angle without delay and the rod angle relative to the disk with delay.
+  With the disk at 5 rad/s, 10 ms of unknown delay shift the rod's absolute angle by 0.05 rad.
+
+All probes are one seed each.
 
 ### Why the termination `too_fast` exists
 
