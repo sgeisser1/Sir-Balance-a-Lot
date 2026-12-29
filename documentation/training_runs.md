@@ -70,7 +70,8 @@ made from the TensorBoard logs and is not regenerated automatically.
   └─ 2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms       iterations 1999 to 3998
 
 2026-12-29_19-18-52_stage1_delay_20ms_no_noise   from scratch, iterations 0 to 4999
-  └─ 2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise   iterations 4999 to 10998 (running)
+  └─ 2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise   iterations 4999 to 10998
+       └─ 2026-12-30_00-32-54_stage3_noise_by_performance              iterations 10998 to 16997 (running)
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -108,6 +109,7 @@ made from the TensorBoard logs and is not regenerated automatically.
 | `2026-12-29_14-53-54_probeM_from_L_noise_ramp` | `probeL/model_7997` | 7997 to 10996 | `c605dfb` plus command-line overrides | Probe: sensor noise grows from zero to full over the first 2000 iterations of this run (`start_step=0 end_step=32000`), then 1000 iterations with full noise. Delay 1 or 2 steps. |
 | `2026-12-29_19-18-52_stage1_delay_20ms_no_noise` | nothing | 0 to 4999 | `928720b` plus command-line overrides | Long run, stage 1: delay always 20 ms (`rod_camera.delay_min_lag=2 delay_max_lag=2`), no sensor noise (ramp start moved to step 1e8). Strategy 3 with longer stages. |
 | `2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise` | stage 1, last checkpoint | 4999 to 10998 | `928720b` plus command-line overrides | Long run, stage 2: delay 1 or 2 steps, still no sensor noise. 6000 iterations instead of the 2000 of probe L, which had not settled. The noise follows in a later stage. |
+| `2026-12-30_00-32-54_stage3_noise_by_performance` | stage 2, `model_10998` | 10998 to 16997 | `ad232cb` | Long run, stage 3: the sensor noise grows by performance (`adapt_sensor_noise`): every 100 iterations by 0.05 if the reward for an upright rod is above 0.85, back by 0.05 below 0.75. Delay 1 or 2 steps. No overrides. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -397,6 +399,21 @@ Delay always 20 ms, no sensor noise, 5000 iterations from scratch. Standing appe
 iteration 2200 and 2400, as in probes J and J2 (same seed and settings, so this is a repetition,
 not an independent confirmation). At the end: mean reward 23.2, reward for standing 0.34, share
 of episodes ended by a fall 0.012.
+
+### Long run in stages, stage 2 (`29_22-10-28_stage2_delay_10_or_20ms_no_noise`)
+
+Delay 10 or 20 ms, fixed per episode, no sensor noise, 6000 iterations on top of stage 1.
+
+| Iteration | 5500 | 6000 | 6500 | 7000 | 8000 | 9000 | 10000 | 11000 |
+|---|---|---|---|---|---|---|---|---|
+| Mean reward | 14.3 | 12.4 | 12.5 | 18.1 | 21.0 | 20.5 | 20.7 | 20.3 |
+| Reward for standing | 0.15 | 0.11 | 0.16 | 0.21 | 0.25 | 0.27 | 0.28 | 0.27 |
+| Share of episodes ended by a fall | 0.14 | 0.33 | 0.50 | 0.11 | 0.04 | 0.07 | 0.05 | 0.04 |
+
+- The switch costs about 2000 iterations: the policy gets worse first (half of the episodes end
+  with a fall at iteration 6500) and then recovers. Probe L was stopped in exactly this phase.
+- From iteration 8000 on it is stable, but below stage 1: reward for standing 0.27 instead of
+  0.34, falls in 4 % of the episodes instead of 1 %. Not knowing the delay has a lasting cost.
 
 ### Why the termination `too_fast` exists
 
