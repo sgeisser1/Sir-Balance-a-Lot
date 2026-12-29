@@ -34,6 +34,10 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         from scratch, iterations 0 to 1999
 2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms from scratch, iterations 0 to 1999
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed from scratch, iterations 0 to 1999
+2026-12-29_12-51-42_probeJ_critic_no_noise_delay_20ms_fixed from scratch, iterations 0 to 1999
+
+2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed (listed above)
+  └─ 2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms       iterations 1999 to 3998
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -64,6 +68,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms` | nothing | 0 to 1999 | `4535eab` plus command-line overrides | Probe: as F, plus the camera delay of 1 or 2 steps, fixed per episode. |
 | `2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms` | `probeF/model_1999` | 1999 to 3998 | `86b11f3` plus command-line overrides | Probe: the standing policy of F gets the camera delay of 1 or 2 steps. No sensor noise. |
 | `2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed` | nothing | 0 to 1999 | `86b11f3` plus command-line overrides | Probe: as G, but the delay is always 1 step (10 ms). |
+| `2026-12-29_12-51-42_probeJ_critic_no_noise_delay_20ms_fixed` | nothing | 0 to 1999 | `48f03d6` plus command-line overrides | Probe: as I, but the delay is always 2 steps (20 ms). |
+| `2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms` | `probeI/model_1999` | 1999 to 3998 | `48f03d6` plus command-line overrides | Probe: the policy of I, which stands with 10 ms, gets the delay of 1 or 2 steps. No sensor noise. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -307,9 +313,22 @@ Two more probes on the delay, both without sensor noise:
   and 1500 instead of 500 and 1000.
 - The delay of 10 or 20 ms breaks the standing policy of F (reward 7.6 at the start of H) and it
   does not recover in 2000 iterations. Starting from a standing policy is not enough.
-- Open: is it the 20 ms as such, or not knowing whether the delay is 10 or 20 ms? Note that the
-  policy gets the disk angle without delay and the rod angle relative to the disk with delay.
-  With the disk at 5 rad/s, 10 ms of unknown delay shift the rod's absolute angle by 0.05 rad.
+
+To separate the 20 ms as such from not knowing whether the delay is 10 or 20 ms:
+
+| Probe | Start | Camera delay | Mean reward at 500 / 1000 / 1500 / 2000 (iterations of this run) | Reward for standing at the end |
+|---|---|---|---|---|
+| J | from scratch | always 20 ms | 11.8 / 12.1 / 11.8 / 12.5 | 0.001 |
+| K | policy of I (stands with 10 ms) | 10 or 20 ms | 11.4 / 14.4 / 12.1 / 10.7 | 0.05 |
+
+- A fixed delay of 20 ms is not learned within 2000 iterations (J). So the 20 ms are the
+  obstacle, not the uncertainty. I needed about 1400 iterations for 10 ms, so J may only need
+  longer; this is not tested yet.
+- K stands a little (0.05 of 0.5), presumably the robots with 10 ms, and gets worse over time.
+- A rough estimate of why 20 ms are hard: the rod alone (11.2 g, centre of mass 66 mm from the
+  hinge) falls with a time constant of about 0.1 s, and faster on the light disk, whose inertia
+  is about that of the rod. A delay of 20 ms plus the 10 ms control step is a third of that or
+  more. A longer rod or a heavier tip would make the rod fall more slowly.
 
 All probes are one seed each.
 
