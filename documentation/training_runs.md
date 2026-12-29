@@ -27,6 +27,12 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 2026-12-28_23-43-02_probeA_physics_only            from scratch, iterations 0 to 2999
 2026-12-29_00-19-44_probeB_plus_sensor_noise       from scratch, iterations 0 to 2999
 2026-12-29_01-04-33_probeC_plus_delay_10_or_20ms   from scratch, iterations 0 to 2999
+
+2026-12-29_08-44-20_probeD_true_state_critic                from scratch, iterations 0 to 2999
+2026-12-29_09-21-35_probeE_critic_and_noise_ramp            from scratch, stopped, not valid (bug)
+2026-12-29_10-01-10_probeE2_critic_and_noise_ramp           from scratch, iterations 0 to about 1770 (stopped)
+2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         from scratch, iterations 0 to 1999
+2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms from scratch, iterations 0 to 1999
 ```
 
 ## Runs
@@ -47,6 +53,11 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-28_23-43-02_probeA_physics_only` | nothing | 0 to 2999 | `b0bb8f5` plus command-line overrides | Probe: physics randomized, all sensor disturbances off (noise, offset and delay set to zero on the command line). |
 | `2026-12-29_00-19-44_probeB_plus_sensor_noise` | nothing | 0 to 2999 | `b0bb8f5` plus command-line overrides | Probe: as A, plus sensor noise and camera offset. No delay. |
 | `2026-12-29_01-04-33_probeC_plus_delay_10_or_20ms` | nothing | 0 to 2999 | `b0bb8f5` plus command-line overrides | Probe: as B, plus a camera delay of 1 or 2 steps, fixed per episode. |
+| `2026-12-29_08-44-20_probeD_true_state_critic` | nothing | 0 to 2999 | `b2ac0c5` plus command-line overrides | Probe: the critic sees the true state and the friction (9 numbers) instead of the policy's inputs. Sensor noise full from the start (ramp set to (0, 0)), delay 1 or 2 steps. |
+| `2026-12-29_09-21-35_probeE_critic_and_noise_ramp` | nothing | stopped | `b2ac0c5` | Not valid: the noise ramp changed a copy of the configuration that the simulation does not read, so the noise was full from the start and the run repeated probe D number for number. Fixed in `4535eab`. |
+| `2026-12-29_10-01-10_probeE2_critic_and_noise_ramp` | nothing | 0 to about 1770, stopped | `4535eab` | Probe: as D, but the sensor noise grows from zero at iteration 500 to full at iteration 3000. Delay 1 or 2 steps from the start. |
+| `2026-12-29_10-35-01_probeF_critic_no_noise_no_delay` | nothing | 0 to 1999 | `4535eab` plus command-line overrides | Probe: critic with true state, no sensor noise (ramp start moved to step 1e8), no delay. Probe A with the new critic. |
+| `2026-12-29_11-21-46_probeG_critic_no_noise_delay_10_or_20ms` | nothing | 0 to 1999 | `4535eab` plus command-line overrides | Probe: as F, plus the camera delay of 1 or 2 steps, fixed per episode. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -259,6 +270,30 @@ noise levels standing is hardly worth more than swinging, and trying to stand is
 fall penalty. This explains why the learning stops, as far as a test with a policy that was not
 trained for the noise can. The camera speed noise has the largest share.
 
+### Critic with the true state, growing noise, and the delay alone (probes D to G)
+
+Two measures were built in: the critic sees the true state and the friction instead of the
+policy's noisy inputs, and the sensor noise can grow during the training (`ramp_sensor_noise`).
+
+| Probe | Critic | Sensor noise | Camera delay | Mean reward at 1000 / 2000 / 3000 | Reward for standing at the end |
+|---|---|---|---|---|---|
+| D | true state | full | 10 or 20 ms | 11.4 / 11.8 / 11.9 | 0.001 |
+| E2 | true state | zero until iteration 500, then growing | 10 or 20 ms | about 10 to 12.5 until the stop at 1770 | 0.001 |
+| F | true state | none | none | 20.6 / 23.3 / - | 0.32 |
+| G | true state | none | 10 or 20 ms | 12.3 / 11.7 / - | 0.0005 |
+
+- The new critic does no harm: F learns like probe A, even a little faster (23.3 against 21.4 at
+  iteration 2000).
+- The critic alone does not help against the noise (D).
+- A camera delay of one or two steps alone stops the learning from scratch (G), without any
+  noise. E2 never stood for the same reason, so it says nothing about the noise ramp.
+- So there are two separate obstacles: the sensor noise (probe B, no delay) and the delay
+  (probe G, no noise). Each one alone is enough.
+
+All probes are one seed each. Whether a delay of 10 to 20 ms can be balanced at all on this rig,
+or only cannot be found from scratch, is not known yet; the next step is to add the delay to a
+policy that already stands.
+
 ### Why the termination `too_fast` exists
 
 The first two attempts of the run with memory (`2026-12-28_13-59-15` and `2026-12-28_14-02-10`)
@@ -271,9 +306,13 @@ hit the same problem and did not, by chance.
 
 ## Open questions
 
-- How does a policy learn to stand with sensor noise? Candidates: a critic that sees the true
-  state, sensor noise that grows during the training, speeds computed from the angles as on the
-  real rig, a reward that does not ask for more stillness than the noise allows.
+- How does a policy learn to stand with a camera delay of 10 to 20 ms? From scratch it does not
+  (probe G). Candidates: add the delay to a policy that already stands, let the delay grow during
+  the training, a longer history.
+- How does a policy learn to stand with sensor noise? The critic with the true state alone does
+  not do it (probe D). Still to test: sensor noise that grows after standing is learned, speeds
+  computed from the angles as on the real rig, a reward that does not ask for more stillness than
+  the noise allows.
 - What are the real noise levels of encoder and camera? All current values are guesses.
 - The policy with memory handles the whole friction range. Which part is needed: the five steps,
   the last motor command, or both? And is a history of five steps the right length?
