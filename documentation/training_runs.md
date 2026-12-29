@@ -36,6 +36,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed from scratch, iterations 0 to 1999
 2026-12-29_12-51-42_probeJ_critic_no_noise_delay_20ms_fixed from scratch, iterations 0 to 1999
   └─ 2026-12-29_13-40-09_probeJ2_from_J_delay_20ms_fixed      iterations 1999 to 5998
+       └─ 2026-12-29_14-29-37_probeL_from_J2_delay_10_or_20ms   iterations 5998 to 7997
+            └─ 2026-12-29_14-53-54_probeM_from_L_noise_ramp       iterations 7997 to 10996
 
 2026-12-29_12-27-28_probeI_critic_no_noise_delay_10ms_fixed (listed above)
   └─ 2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms       iterations 1999 to 3998
@@ -72,6 +74,8 @@ All runs here use `SBAL_MODEL=test_rig`, task `Sbal-Disk-Rod`, seed 42 and 4096 
 | `2026-12-29_12-51-42_probeJ_critic_no_noise_delay_20ms_fixed` | nothing | 0 to 1999 | `48f03d6` plus command-line overrides | Probe: as I, but the delay is always 2 steps (20 ms). |
 | `2026-12-29_13-14-50_probeK_from_I_delay_10_or_20ms` | `probeI/model_1999` | 1999 to 3998 | `48f03d6` plus command-line overrides | Probe: the policy of I, which stands with 10 ms, gets the delay of 1 or 2 steps. No sensor noise. |
 | `2026-12-29_13-40-09_probeJ2_from_J_delay_20ms_fixed` | `probeJ/model_1999` | 1999 to 5998 | `f4418f2` plus command-line overrides | Probe: J continued with the same settings (delay always 20 ms, no sensor noise). |
+| `2026-12-29_14-29-37_probeL_from_J2_delay_10_or_20ms` | `probeJ2/model_5998` | 5998 to 7997 | `c605dfb` plus command-line overrides | Probe: the policy that stands with 20 ms gets the delay of 1 or 2 steps, fixed per episode. No sensor noise. |
+| `2026-12-29_14-53-54_probeM_from_L_noise_ramp` | `probeL/model_7997` | 7997 to 10996 | `c605dfb` plus command-line overrides | Probe: sensor noise grows from zero to full over the first 2000 iterations of this run (`start_step=0 end_step=32000`), then 1000 iterations with full noise. Delay 1 or 2 steps. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -333,8 +337,25 @@ To separate the 20 ms as such from not knowing whether the delay is 10 or 20 ms:
   hinge) falls with a time constant of about 0.1 s, and faster on the light disk, whose inertia
   is about that of the rod. A delay of 20 ms plus the 10 ms control step is a third of that or
   more. That is tight but, as J2 shows, enough.
-- Not tested yet: whether the mix of 10 or 20 ms is learned from a policy that stands with 20 ms,
-  and whether the earlier mixed probes (G, H, K) only needed more iterations.
+
+Building up in steps from the policy that stands with 20 ms:
+
+| Probe | Start | Added | Mean reward at 500 / 1000 / 2000 / 3000 (iterations of this run) | Reward for standing at the end | Share of episodes ended by a fall |
+|---|---|---|---|---|---|
+| L | J2 (stands with 20 ms) | delay 10 or 20 ms | 15.9 / 13.6 / 18.3 / - | 0.18 | 0.08 |
+| M | L | sensor noise growing to full | 18.4 / 17.8 / 16.6 / 18.0 | 0.12 | 0.06 |
+
+- M is the first policy that stands with every disturbance on: randomized physics, sensor noise
+  and offset, and a delay of 10 or 20 ms. The reward for standing falls from 0.17 to 0.08 while
+  the noise grows and recovers to 0.12 in the 1000 iterations after; it was still rising.
+- L dips to a reward of 10 at iteration 1500 before it recovers, so it had not settled when M
+  started. Both would need more iterations.
+- What made the difference to the stuck runs: the order. Standing is learned first, with a fixed
+  delay and without noise, and the disturbances are added to a policy that stands. From scratch
+  with everything on, standing was not found in 16600 iterations.
+- These are numbers from the training log, with exploration noise. M is not measured from the
+  hanging pose yet. Whether the earlier mixed probes (G, H, K) only needed more iterations is
+  not tested.
 
 All probes are one seed each.
 
