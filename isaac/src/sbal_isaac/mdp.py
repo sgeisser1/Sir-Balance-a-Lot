@@ -415,11 +415,12 @@ class strobe_measurement(ManagerTermBase):
       difference of two measured angles divided by the time between them. The offset cancels in
       it, the angle noise does not: a noise of ``sigma`` gives ``sqrt(2) * sigma / dt``.
     * Lost frames: with a given chance the rod is not found in a frame (blur, lighting, a late
-      image). Then the rod values of the frame before are repeated, and the next speed is taken
-      over the longer time. The encoder values still arrive.
+      image). Then the rod values of the frame before are repeated and ``rod_seen`` is 0, so the
+      policy knows that they are old. The next speed is taken over the longer time. The encoder
+      values still arrive.
 
-    Returns ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot]`` as measured,
-    shape ``(num_envs, 6)``.
+    Returns ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot, rod_seen]`` as
+    measured, shape ``(num_envs, 7)``.
     """
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
@@ -429,7 +430,7 @@ class strobe_measurement(ManagerTermBase):
         self._frames_since = torch.zeros(env.num_envs, device=env.device)  # frames since then; 0 = none yet
         self._rod = torch.zeros(env.num_envs, 3, device=env.device)  # rod values of the last good frame
         self._frame = -1  # control step of the newest frame, so that a second call in a step repeats it
-        self._measurement = torch.zeros(env.num_envs, 6, device=env.device)
+        self._measurement = torch.zeros(env.num_envs, 7, device=env.device)
         self.reset()
 
     def reset(self, env_ids=None) -> None:
@@ -460,8 +461,8 @@ class strobe_measurement(ManagerTermBase):
             frame_loss_prob: Chance per frame that the rod is not found.
 
         Returns:
-            ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot]`` as measured,
-            shape ``(num_envs, 6)``.
+            ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot, rod_seen]`` as
+            measured, shape ``(num_envs, 7)``. ``rod_seen`` is 1 if the rod was found in this frame.
         """
         frame = getattr(env, "common_step_counter", 0)
         if frame == self._frame:
@@ -485,5 +486,5 @@ class strobe_measurement(ManagerTermBase):
 
         self._frame = frame
         disk = torch.stack([torch.sin(alpha), torch.cos(alpha), alpha_dot], dim=1)
-        self._measurement = torch.cat([disk, self._rod], dim=1)
+        self._measurement = torch.cat([disk, self._rod, (~lost).float().unsqueeze(1)], dim=1)
         return self._measurement.clone()

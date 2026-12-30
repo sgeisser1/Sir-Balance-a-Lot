@@ -208,7 +208,7 @@ Two general lessons:
 | Measure latency and noise on the real rig | open |
 | Align disk angle and camera frame in time | built in: the encoder is read at the camera's strobe, disk and rod have the same delay |
 | Rod speed from angle differences, as on the real rig | built in for the camera; the encoder speed still has its own independent noise |
-| Lost camera frames | built in: 1 % of the frames, the frame before is repeated |
+| Lost camera frames | built in: 1 % of the frames; the rod values of the frame before are repeated and the policy gets a flag |
 | Action-rate reward | built in (`torque_change`); the standing reward now allows 0.5 rad/s |
 | Age of the camera frame as policy input | open |
 | Actuator delay | not modelled |

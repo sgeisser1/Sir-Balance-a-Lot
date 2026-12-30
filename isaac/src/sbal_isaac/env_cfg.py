@@ -92,7 +92,7 @@ ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 # Camera measuring the rod angle beta
 CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
 CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
-CAMERA_FRAME_LOSS = 0.01  # chance per frame that the rod is not found, the frame before is repeated; 0.0 = off
+CAMERA_FRAME_LOSS = 0.01  # chance per frame that the rod is not found; the policy is told; 0.0 switches it off
 # The encoder is read at the camera's strobe, so this delay applies to disk and rod alike.
 CAMERA_DELAY_STEPS = (1, 2)  # in policy steps of 10 ms: 10 or 20 ms; (0, 0) switches it off
 CAMERA_DELAY_HOLD = 1.0  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
@@ -151,11 +151,12 @@ class ObservationsCfg:
 
     @configclass
     class PolicyCfg(ObsGroup):
-        """Seven numbers per control step, in this order, for the last OBSERVATION_HISTORY steps."""
+        """Eight numbers per control step, in this order, for the last OBSERVATION_HISTORY steps."""
 
         # encoder and camera, both taken at the camera's strobe and both delayed by the same time:
-        # [sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot]. beta_dot is the
-        # difference of two measured angles, so it carries sqrt(2) * angle noise / 0.01 s.
+        # [sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot, rod_seen]. beta_dot is
+        # the difference of two measured angles, so it carries sqrt(2) * angle noise / 0.01 s.
+        # rod_seen is 0 when the camera lost the rod in that frame and the rod values are repeated.
         sensors = ObsTerm(
             func=strobe_measurement,
             params={

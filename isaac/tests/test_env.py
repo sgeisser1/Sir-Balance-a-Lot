@@ -13,7 +13,7 @@ from sbal_isaac.robot_cfg import SYSTEM_CONFIG
 
 NUM_ENVS = 8
 DISK, ROD = 0, 1  # joint order
-OBSERVATION_SIZE = 7  # numbers the policy sees per remembered control step
+OBSERVATION_SIZE = 8  # numbers the policy sees per remembered control step
 # Randomization used in these tests. It is switched on here, whatever env_cfg.py has as default.
 ROD_MASS_RANGE = (0.8, 1.2)
 FRICTION_RANGE = (0.3, 3.0)
@@ -64,9 +64,9 @@ def run(env, action_value: float, steps: int = 5) -> tuple[torch.Tensor, torch.T
 
 
 def test_observation(env) -> None:
-    """The policy sees seven finite numbers per remembered step; sine and cosine lie on the unit circle."""
+    """The policy sees eight finite numbers per remembered step; sine and cosine lie on the unit circle."""
     obs, _ = env.reset()
-    # per step: [sin alpha, cos alpha, alpha_dot, sin beta, cos beta, beta_dot, last command]
+    # per step: [sin alpha, cos alpha, alpha_dot, sin beta, cos beta, beta_dot, rod seen, last command]
     policy_obs = obs["policy"]
     assert policy_obs.shape == (NUM_ENVS, OBSERVATION_HISTORY * OBSERVATION_SIZE)
     assert torch.isfinite(policy_obs).all()
@@ -81,7 +81,7 @@ def test_observation_history(env) -> None:
     for command in (0.1, 0.2, 50.0):  # the last one is far beyond the largest torque
         obs, *_ = env.step(torch.full((NUM_ENVS, 1), command, device=env.unwrapped.device))
     steps = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)
-    assert torch.allclose(steps[:, -3:, 6], torch.tensor([0.1, 0.2, 1.0]).expand(NUM_ENVS, 3))
+    assert torch.allclose(steps[:, -3:, 7], torch.tensor([0.1, 0.2, 1.0]).expand(NUM_ENVS, 3))
 
 
 def test_critic_sees_true_state(env) -> None:
@@ -320,7 +320,8 @@ def test_lost_frame_repeats_the_rod(env) -> None:
     found = term.func(unwrapped, **term.params)
     alive = unwrapped.episode_length_buf > 3  # no reset in between
     assert alive.any()
-    assert torch.equal(lost[alive, 3:], seen[alive, 3:])
+    assert torch.equal(lost[alive, 3:6], seen[alive, 3:6])
+    assert (seen[alive, 6] == 1).all() and (lost[alive, 6] == 0).all() and (found[alive, 6] == 1).all()
     assert (lost[alive, 2] - seen[alive, 2]).abs().min() > 1e-3  # the disk speeds up under the torque
     turned = torch.atan2(found[:, 3], found[:, 4]) - torch.atan2(seen[:, 3], seen[:, 4])
     turned = torch.atan2(torch.sin(turned), torch.cos(turned))
@@ -340,7 +341,7 @@ def test_disk_and_rod_have_the_same_delay(env) -> None:
         frames.append(term.func(unwrapped, **term.params))
     assert (unwrapped.episode_length_buf > CAMERA_DELAY_STEPS[1]).all()  # no reset in between
     assert lags.min() >= CAMERA_DELAY_STEPS[0] and lags.max() <= CAMERA_DELAY_STEPS[1]
-    newest = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)[:, -1, :6]
+    newest = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)[:, -1, :7]
     for env_id, lag in enumerate(lags.tolist()):
         assert torch.allclose(newest[env_id], frames[-1 - lag][env_id], atol=1e-5)
         assert not torch.allclose(newest[env_id, :3], frames[-1][env_id, :3], atol=1e-4)  # the disk is old too
