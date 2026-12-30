@@ -132,7 +132,6 @@ def test_sensor_noise_follows_the_reward(env) -> None:
         assert share_after(0.95, counter + 1) == pytest.approx(step)  # but only once per interval
         assert policy.disk_speed.noise.std == pytest.approx(step * env_cfg.ENCODER_SPEED_NOISE)
         assert policy.rod_camera.params["angle_noise_std"] == pytest.approx(step * env_cfg.CAMERA_ANGLE_NOISE)
-        assert policy.rod_camera.params["speed_noise_std"] == pytest.approx(step * env_cfg.CAMERA_SPEED_NOISE)
         offset = policy.rod_camera.params["angle_offset_range"]
         assert offset == pytest.approx(tuple(step * x for x in env_cfg.CAMERA_ANGLE_OFFSET_RANGE))
         unwrapped.common_step_counter = counter + 1  # keep the next step inside the interval
@@ -275,6 +274,25 @@ def test_too_fast_joint_ends_episode(env) -> None:
     env.step(torch.zeros(NUM_ENVS, 1, device=unwrapped.device))
     too_fast = unwrapped.termination_manager.get_term("too_fast")
     assert too_fast[0] and not too_fast[1:].any()
+
+
+def test_camera_speed_is_difference_of_angles(env) -> None:
+    """The rod speed of the camera is the difference of two successive measured angles over the time step."""
+    unwrapped = env.unwrapped
+    manager = unwrapped.observation_manager
+    term = manager._group_obs_term_cfgs["policy"][manager.active_terms["policy"].index("rod_camera")]
+    torque = torch.full((NUM_ENVS, 1), 0.3, device=unwrapped.device)
+    env.reset()
+    env.step(torque)
+    before = term.func(unwrapped, **term.params)  # a second call in the same step repeats the frame
+    env.step(torque)
+    now = term.func(unwrapped, **term.params)
+    turned = torch.atan2(now[:, 0], now[:, 1]) - torch.atan2(before[:, 0], before[:, 1])
+    turned = torch.atan2(torch.sin(turned), torch.cos(turned))
+    alive = unwrapped.episode_length_buf > 1  # an episode that just started has no frame before
+    assert alive.any()
+    assert torch.allclose(now[alive, 2], turned[alive] / unwrapped.step_dt, atol=1e-3)
+    assert (now[alive, 2].abs() > 1e-3).any()
 
 
 def test_camera_is_delayed(env) -> None:

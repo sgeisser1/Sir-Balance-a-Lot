@@ -207,7 +207,7 @@ Two general lessons:
 | Curriculum | built in for the noise, by performance; the delay is switched by hand |
 | Measure latency and noise on the real rig | open |
 | Align disk angle and camera frame in time | open; in simulation the skew is part of the task today |
-| Speeds from angle differences, as on the real rig | open; today each speed has its own independent noise |
+| Rod speed from angle differences, as on the real rig | built in for the camera; the encoder speed still has its own independent noise |
 | Action-rate reward | open; today the reward asks for a rod slower than 0.2 rad/s |
 | Age of the camera frame as policy input | open |
 | Actuator delay | not modelled |

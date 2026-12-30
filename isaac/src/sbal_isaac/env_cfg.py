@@ -93,7 +93,6 @@ ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 # Camera measuring the rod angle beta
 CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
 CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
-CAMERA_SPEED_NOISE = 0.3  # [rad/s] standard deviation; 0.0 switches it off
 CAMERA_DELAY_STEPS = (1, 2)  # in policy steps of 10 ms: 10 or 20 ms; (0, 0) switches it off
 CAMERA_DELAY_HOLD = 1.0  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
 # The sensor disturbances (encoder and camera noise, camera offset) grow while the policy copes:
@@ -159,14 +158,14 @@ class ObservationsCfg:
         disk_speed = ObsTerm(
             func=mdp.joint_vel, params={"asset_cfg": DISK}, noise=GaussianNoiseCfg(std=ENCODER_SPEED_NOISE)
         )
-        # camera: [sin(beta), cos(beta), beta_dot], with offset, noise and delay
+        # camera: [sin(beta), cos(beta), beta_dot], with offset, noise and delay; beta_dot is the
+        # difference of two successive measured angles, so it carries sqrt(2) * angle noise / 0.01 s
         rod_camera = ObsTerm(
             func=camera_rod_state,
             params={
                 "asset_cfg": ROD,
                 "angle_offset_range": CAMERA_ANGLE_OFFSET_RANGE,
                 "angle_noise_std": CAMERA_ANGLE_NOISE,
-                "speed_noise_std": CAMERA_SPEED_NOISE,
             },
             delay_min_lag=CAMERA_DELAY_STEPS[0],
             delay_max_lag=CAMERA_DELAY_STEPS[1],

@@ -18,7 +18,7 @@ from isaaclab.envs.mdp.actions.actions_cfg import JointEffortActionCfg
 from isaaclab.envs.mdp.actions.joint_actions import JointEffortAction
 from isaaclab.managers import ManagerTermBase, SceneEntityCfg
 from isaaclab.utils import configclass
-from isaaclab.utils.math import sample_uniform
+from isaaclab.utils.math import sample_uniform, wrap_to_pi
 
 if TYPE_CHECKING:
     from isaaclab.assets import Articulation
@@ -287,8 +287,9 @@ class adapt_sensor_noise(ManagerTermBase):
     by ``step`` if the finished episodes earned more than ``grow_above`` of the reward
     ``reward_term``, and lowered by ``step`` if they earned less than ``shrink_below``. So the
     policy first learns to swing up and stand without noise and then gets used to the noise at
-    its own pace. Scaled are the encoder speed noise and the camera's angle offset, angle noise
-    and speed noise. The camera delay is not scaled.
+    its own pace. Scaled are the encoder speed noise and the camera's angle offset and angle
+    noise (and with it the noise of the speed computed from the angles). The camera delay is not
+    scaled.
 
     The share is not stored in a checkpoint: a continued training starts at ``start_share`` again.
     Without this term (``cfg.curriculum = None``) the sensors have their full disturbances.
@@ -301,9 +302,7 @@ class adapt_sensor_noise(ManagerTermBase):
         self._encoder_noise = policy.disk_speed.noise
         self._camera = policy.rod_camera.params
         self._full_encoder_std = self._encoder_noise.std
-        self._full_camera = {
-            name: self._camera[name] for name in ("angle_offset_range", "angle_noise_std", "speed_noise_std")
-        }
+        self._full_camera = {name: self._camera[name] for name in ("angle_offset_range", "angle_noise_std")}
         self._share = float(cfg.params["start_share"])
         self._score = 0.0  # running mean of the reward of finished episodes
         self._next_change = int(cfg.params["interval_steps"])
@@ -315,7 +314,6 @@ class adapt_sensor_noise(ManagerTermBase):
         low, high = self._full_camera["angle_offset_range"]
         self._camera["angle_offset_range"] = (share * low, share * high)
         self._camera["angle_noise_std"] = share * self._full_camera["angle_noise_std"]
-        self._camera["speed_noise_std"] = share * self._full_camera["speed_noise_std"]
 
     def __call__(
         self,
@@ -413,19 +411,30 @@ class camera_rod_state(ManagerTermBase):
     per environment at every reset, and noise that changes every step. The delay
     of the camera is set on the observation term itself.
 
+    The camera does not measure a speed. As on the real rig, ``beta_dot`` is the
+    difference of two successive measured angles divided by the time between them.
+    The fixed offset cancels in it, the angle noise does not: a noise of ``sigma``
+    in the angle gives ``sqrt(2) * sigma / dt`` in the speed.
+
     Returns ``[sin(beta), cos(beta), beta_dot]`` as measured, shape ``(num_envs, 3)``.
     """
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
         self._angle_offset = torch.zeros(env.num_envs, device=env.device)
+        self._last_angle = torch.zeros(env.num_envs, device=env.device)  # measured angle of the frame before
+        self._has_last = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        self._frame = -1  # control step of the newest frame, so that a second call in a step repeats it
+        self._measurement = torch.zeros(env.num_envs, 3, device=env.device)
         self.reset()
 
     def reset(self, env_ids=None) -> None:
-        """Draw a new angle offset for the given environments (all if None)."""
+        """Draw a new angle offset for the given environments (all if None) and forget their last frame."""
         ids = slice(None) if env_ids is None else env_ids
         offset_range = self.cfg.params["angle_offset_range"]
         self._angle_offset[ids] = sample_uniform(*offset_range, (self.num_envs,), self._angle_offset.device)[ids]
+        self._has_last[ids] = False
+        self._frame = -1
 
     def __call__(
         self,
@@ -433,7 +442,6 @@ class camera_rod_state(ManagerTermBase):
         asset_cfg: SceneEntityCfg,
         angle_offset_range: tuple[float, float],
         angle_noise_std: float,
-        speed_noise_std: float,
     ) -> torch.Tensor:
         """Compute the measurement.
 
@@ -442,14 +450,22 @@ class camera_rod_state(ManagerTermBase):
             asset_cfg: The robot with the rod joint selected.
             angle_offset_range: Range of the fixed angle offset [rad]. Used in :meth:`reset`.
             angle_noise_std: Standard deviation of the angle noise [rad].
-            speed_noise_std: Standard deviation of the angular velocity noise [rad/s].
 
         Returns:
             ``[sin(beta), cos(beta), beta_dot]`` as measured, shape ``(num_envs, 3)``.
         """
+        frame = getattr(env, "common_step_counter", 0)
+        if frame == self._frame:
+            return self._measurement.clone()
         asset: Articulation = env.scene[asset_cfg.name]
         beta = asset.data.joint_pos.torch[:, asset_cfg.joint_ids].sum(dim=1)
-        beta_dot = asset.data.joint_vel.torch[:, asset_cfg.joint_ids].sum(dim=1)
         beta = beta + self._angle_offset + angle_noise_std * torch.randn_like(beta)
-        beta_dot = beta_dot + speed_noise_std * torch.randn_like(beta_dot)
-        return torch.stack([torch.sin(beta), torch.cos(beta), beta_dot], dim=1)
+        # the first frame of an episode has no frame before it: use the true speed there
+        true_speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids].sum(dim=1)
+        last = torch.where(self._has_last, self._last_angle, beta - true_speed * env.step_dt)
+        beta_dot = wrap_to_pi(beta - last) / env.step_dt
+        self._last_angle[:] = beta
+        self._has_last[:] = True
+        self._frame = frame
+        self._measurement = torch.stack([torch.sin(beta), torch.cos(beta), beta_dot], dim=1)
+        return self._measurement.clone()
