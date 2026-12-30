@@ -84,8 +84,8 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_12-55-28_smooth_torque_reward          from scratch, iterations 0 to 8999
 2026-12-30_13-15-11_strobe_measurement            from scratch, iterations 0 to 8999
 2026-12-30_13-29-20_rod_seen_flag                 from scratch, iterations 0 to 8999
-2026-12-30_18-01-32_frame_bursts_with_flag        from scratch, iterations 0 to 8999 (running)
-2026-12-30_18-01-37_frame_bursts_without_flag     from scratch, iterations 0 to 8999 (running)
+2026-12-30_18-01-32_frame_bursts_with_flag        from scratch, iterations 0 to 8999
+2026-12-30_18-01-37_frame_bursts_without_flag     from scratch, iterations 0 to 8999
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -566,6 +566,27 @@ the lost frames, and `smooth_torque_reward` is not.
   same share standing. The flag stays, because it costs one input and the real pipeline can
   deliver it. A test with more lost frames, or with several in a row, would show whether the
   policy uses it.
+
+### Frames lost in a row: is the flag worth it
+
+Two runs from scratch with the same seed, 9000 iterations, code `7eb4da6`: the camera loses the
+rod for 1 to 3 frames in a row, about 5 % of all frames. One policy gets `rod_seen`, for the
+other it is always 1. Until the noise begins the two runs are identical (same numbers at
+iteration 500). Measured from the hanging pose with `model_8999`, 256 robots, 10 s, full sensor
+disturbances, each as it was trained.
+
+| Run | Stands from iteration | Share of episodes ended by a fall (iteration 2500 / end) | Reward for standing at the end | Stand at the end | Time until up (median) | Calm |
+|---|---|---|---|---|---|---|
+| `frame_bursts_with_flag` | about 700 | 0.06 / 0.04 | 0.21 | 99.2 % | 0.94 s | 6.2 % |
+| `frame_bursts_without_flag` | about 700 | 0.21 / 0.07 | 0.18 | 93.8 % | 1.06 s | 5.9 % |
+
+- With the flag more robots stand at the end (254 against 240 of 256), and in training half as
+  many episodes end with a fall. The gap is largest while the noise grows (iterations 2000 to
+  4000) and narrows afterwards; it had not closed at 9000 iterations.
+- The flag does not make the standing calmer: about 6 % calm in both. Against the runs with
+  1 % single lost frames (9 to 10 % calm) the longer losses cost some calmness.
+- One seed, so the size of the gap is uncertain. The direction fits the expectation: without
+  the flag a repeated measurement looks like a rod that stopped moving.
 
 ### Why the termination `too_fast` exists
 
