@@ -83,6 +83,7 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_12-52-44_speed_from_angle_difference   from scratch, iterations 0 to 8999 (running)
 2026-12-30_12-55-28_smooth_torque_reward          from scratch, iterations 0 to 8999 (running)
 2026-12-30_13-15-11_strobe_measurement            from scratch, iterations 0 to 8999 (running)
+2026-12-30_13-29-20_rod_seen_flag                 from scratch, iterations 0 to 8999 (running)
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -128,6 +129,7 @@ made from the TensorBoard logs and is not regenerated automatically.
 | `2026-12-30_12-52-44_speed_from_angle_difference` | nothing | 0 to 8999 | `59d15ad` | The camera's rod speed is the difference of two successive measured angles divided by 10 ms, as on the real rig, instead of the true speed plus 0.3 rad/s of noise. With the angle noise of 0.01 rad this is a speed noise of 1.4 rad/s. Compare with probe Q. |
 | `2026-12-30_12-55-28_smooth_torque_reward` | nothing | 0 to 8999 | `6049901` | As the run before, plus: new reward `torque_change` (squared change of the policy output, weight -0.1), and `speed_scale` of both standing rewards from 0.2 to 0.5 rad/s. Two changes at once. |
 | `2026-12-30_13-15-11_strobe_measurement` | nothing | 0 to 8999 | `60cbfdc` | As the run before, plus: the disk angle and speed are delayed like the rod (the encoder is read at the camera's strobe), and 1 % of the camera frames are lost (the rod values of the frame before are repeated). Two changes at once. |
+| `2026-12-30_13-29-20_rod_seen_flag` | nothing | 0 to 8999 | `2577b8b` | As the run before, plus one more input per step: `rod_seen`, 0 when the camera lost the rod in that frame. 40 inputs instead of 35, so earlier checkpoints do not fit this code. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
