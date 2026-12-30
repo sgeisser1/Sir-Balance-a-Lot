@@ -75,8 +75,10 @@ made from the TensorBoard logs and is not regenerated automatically.
 
 2026-12-30_00-35-41_probeN_delay_mix_with_camera_age                from scratch, iterations 0 to 3999
 2026-12-30_02-04-54_probeO_delay_mix_baseline                       from scratch, iterations 0 to 3999
-2026-12-30_03-05-44_probeP_one_run_camera_age_noise_by_performance  from scratch, iterations 0 to 8999 (running)
-2026-12-30_03-36-28_probeQ_one_run_noise_by_performance                        from scratch, iterations 0 to 8999 (running)
+2026-12-30_03-05-44_probeP_one_run_camera_age_noise_by_performance  from scratch, iterations 0 to 3350 (PC hang)
+  └─ 2026-12-30_10-51-19_probeP2_continued                             iterations 3350 to 8999
+2026-12-30_03-36-28_probeQ_one_run_noise_by_performance                        from scratch, iterations 0 to 2050 (PC hang)
+  └─ 2026-12-30_10-53-22_probeQ2_continued                             iterations 2050 to 8999
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -475,6 +477,33 @@ measurement as an input, O does not.
   delay of 20 ms (stage 1: 23.2 and 0.34).
 - One seed each. On the real rig the age comes from a timestamp on the camera frame.
 
+### Everything in one run (probes P, Q)
+
+From scratch with delay 10 or 20 ms from the start and sensor noise by performance, 9000
+iterations. P gets the camera age as input, Q is the code as committed, started without any
+override. Both were stopped by a PC hang (P at iteration 3350, Q at 2050) and continued from
+the last checkpoint as `probeP2_continued` and `probeQ2_continued`; the share of the noise is
+not stored in a checkpoint, so it started at zero again.
+
+![Reward for standing and share of the sensor noise of the runs of the night](training_night.png)
+
+| Probe | Age input | Full noise from iteration | Mean reward at the end | Reward for an upright rod | Reward for standing | Share of episodes ended by a fall |
+|---|---|---|---|---|---|---|
+| P | yes | about 5500 | 18.4 | 0.89 to 0.95 | 0.14 | 0.02 |
+| Q | no | about 4300 | 19.0 | 0.87 to 0.95 | 0.14 | 0.03 |
+
+Q measured from the hanging pose (`model_8999`, 256 robots, 10 s, full sensor disturbances):
+99.6 % stand at the end, 0.97 s until up (median), 13.3 % calm.
+
+- One training command without options now gives a policy that swings up and stands with every
+  disturbance on. The chain of three stages reaches the same (99.6 %, 0.94 s) and is calmer
+  (23.0 % calm), but it trained for 17000 iterations instead of 9000.
+- Under full noise the age input makes no visible difference: both end at a reward for standing
+  of 0.14. Its clear advantage without noise (probes N, O) does not carry over. P is not
+  measured from hanging: the evaluation script does not know the extra input.
+- In all three runs with full noise (stage 3, P, Q) the reward for standing ends at 0.12 to
+  0.14. The limit is now the noise against the standing reward, not the delay.
+
 ### Why the termination `too_fast` exists
 
 The first two attempts of the run with memory (`2026-12-28_13-59-15` and `2026-12-28_14-02-10`)
@@ -487,13 +516,12 @@ hit the same problem and did not, by chance.
 
 ## Open questions
 
-- How does a policy learn to stand with a camera delay of 10 to 20 ms? From scratch it does not
-  (probe G). Candidates: add the delay to a policy that already stands, let the delay grow during
-  the training, a longer history.
-- How does a policy learn to stand with sensor noise? The critic with the true state alone does
-  not do it (probe D). Still to test: sensor noise that grows after standing is learned, speeds
-  computed from the angles as on the real rig, a reward that does not ask for more stillness than
-  the noise allows.
+- How does the rod stand calmly under sensor noise? With full noise only 13 to 23 % of the robots
+  stand calmly. Still to test: speeds computed from the angles as on the real rig, a reward for
+  smooth actions instead of a rod slower than 0.2 rad/s.
+- Is the camera age worth adding as an input? It helps clearly without noise and not visibly
+  with noise; one seed each.
+- All results since the probes are one seed. Do they repeat with another seed?
 - What are the real noise levels of encoder and camera? All current values are guesses.
 - The policy with memory handles the whole friction range. Which part is needed: the five steps,
   the last motor command, or both? And is a history of five steps the right length?
