@@ -80,8 +80,8 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_03-36-28_probeQ_one_run_noise_by_performance                        from scratch, iterations 0 to 2050 (PC hang)
   └─ 2026-12-30_10-53-22_probeQ2_continued                             iterations 2050 to 8999
 
-2026-12-30_12-52-44_speed_from_angle_difference   from scratch, iterations 0 to 8999 (running)
-2026-12-30_12-55-28_smooth_torque_reward          from scratch, iterations 0 to 8999 (running)
+2026-12-30_12-52-44_speed_from_angle_difference   from scratch, iterations 0 to 8999
+2026-12-30_12-55-28_smooth_torque_reward          from scratch, iterations 0 to 8999
 2026-12-30_13-15-11_strobe_measurement            from scratch, iterations 0 to 8999 (running)
 2026-12-30_13-29-20_rod_seen_flag                 from scratch, iterations 0 to 8999 (running)
 
@@ -512,6 +512,30 @@ Q measured from the hanging pose (`model_8999`, 256 robots, 10 s, full sensor di
   measured from hanging: the evaluation script does not know the extra input.
 - In all three runs with full noise (stage 3, P, Q) the reward for standing ends at 0.12 to
   0.14. The limit is now the noise against the standing reward, not the delay.
+
+### The rod speed as on the real rig, and a reward for smooth torque
+
+Two runs from scratch, 9000 iterations, no overrides, started three minutes apart on a shared
+GPU. The first computes the camera's rod speed from two successive measured angles (code
+`59d15ad`); the second adds the reward `torque_change` and asks for less stillness
+(`speed_scale` 0.5 instead of 0.2 rad/s, code `6049901`). Measured from the hanging pose with
+`model_8999`, 256 robots, 10 s, full sensor disturbances; probe Q for comparison.
+
+| Run | Stands from iteration | Full noise from iteration | Stand at the end | Time until up (median) | Calm |
+|---|---|---|---|---|---|
+| probe Q | about 2300 | about 4300 | 99.6 % | 0.97 s | 13.3 % |
+| `speed_from_angle_difference` | about 8300 | never (share 0 at the end) | 25.8 % | 7.16 s | 0.0 % |
+| `smooth_torque_reward` | about 2900 | about 5000 | 99.6 % | 0.99 s | 28.5 % |
+
+- `smooth_torque_reward` is the best single run so far: as many robots stand as in probe Q and
+  twice as many stand calm, although the rod speed is now the noisier difference of two angles.
+  It changed two settings at once, so the run does not say which of the two helped.
+- `speed_from_angle_difference` began to stand only at iteration 8300 and never met noise in
+  training, so its measurement under full noise says nothing about the new speed signal. It
+  ran out of iterations. Whether the late start is chance (one seed) or the old standing reward
+  with the new speed signal is open; the second run has the same speed signal and stood at 2900.
+- The reward for standing of the two runs in the training log (0.14 and 0.24) cannot be
+  compared with earlier runs, because `speed_scale` changed. The share of calm robots can.
 
 ### Why the termination `too_fast` exists
 
