@@ -73,6 +73,11 @@ made from the TensorBoard logs and is not regenerated automatically.
   └─ 2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise   iterations 4999 to 10998
        └─ 2026-12-30_00-32-54_stage3_noise_by_performance              iterations 10998 to 16997
 
+2026-12-30_00-35-41_probeN_delay_mix_with_camera_age                from scratch, iterations 0 to 3999
+2026-12-30_02-04-54_probeO_delay_mix_baseline                       from scratch, iterations 0 to 3999
+2026-12-30_03-05-44_probeP_one_run_camera_age_noise_by_performance  from scratch, iterations 0 to 8999 (running)
+2026-12-30_03-36-28_probeQ_one_run_noise_by_performance                        from scratch, iterations 0 to 8999 (running)
+
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
 ```
@@ -110,6 +115,10 @@ made from the TensorBoard logs and is not regenerated automatically.
 | `2026-12-29_19-18-52_stage1_delay_20ms_no_noise` | nothing | 0 to 4999 | `928720b` plus command-line overrides | Long run, stage 1: delay always 20 ms (`rod_camera.delay_min_lag=2 delay_max_lag=2`), no sensor noise (ramp start moved to step 1e8). Strategy 3 with longer stages. |
 | `2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise` | stage 1, last checkpoint | 4999 to 10998 | `928720b` plus command-line overrides | Long run, stage 2: delay 1 or 2 steps, still no sensor noise. 6000 iterations instead of the 2000 of probe L, which had not settled. The noise follows in a later stage. |
 | `2026-12-30_00-32-54_stage3_noise_by_performance` | stage 2, `model_10998` | 10998 to 16997 | `ad232cb` | Long run, stage 3: the sensor noise grows by performance (`adapt_sensor_noise`): every 100 iterations by 0.05 if the reward for an upright rod is above 0.85, back by 0.05 below 0.75. Delay 1 or 2 steps. No overrides. |
+| `2026-12-30_00-35-41_probeN_delay_mix_with_camera_age` | nothing | 0 to 3999 | `2645a97` plus an uncommitted change and a command-line override | Probe: the policy gets one more input per step, the age of the camera measurement (lag divided by 2), 40 inputs instead of 35. Delay 1 or 2 steps from the start, no sensor noise (`grow_above=10`). The change exists only in a scratch copy of the code. |
+| `2026-12-30_02-04-54_probeO_delay_mix_baseline` | nothing | 0 to 3999 | `2645a97` plus a command-line override | Probe: as N without the age input. This is probe G with twice the iterations. |
+| `2026-12-30_03-05-44_probeP_one_run_camera_age_noise_by_performance` | nothing | 0 to 8999 | `2645a97` plus the uncommitted change of N | Probe: everything in one run: delay 1 or 2 steps from the start, age input, sensor noise by performance. |
+| `2026-12-30_03-36-28_probeQ_one_run_noise_by_performance` | nothing | 0 to 8999 | `46f40d0` | Probe: as P without the age input, i.e. the code as committed, no overrides. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -447,6 +456,24 @@ disturbances at full size, no exploration noise):
 
 So the policy of stage 3 swings up and stands with every disturbance on; what is left is that
 only a quarter of the robots stand calmly.
+
+### Does it help the policy to know the camera delay (probes N, O)
+
+Delay 10 or 20 ms from scratch, no sensor noise, 4000 iterations. N gets the age of the camera
+measurement as an input, O does not.
+
+| Probe | Age input | Mean reward at 1500 / 2000 / 2500 / 3000 / 4000 | Reward for standing at 2500 / 3000 / 4000 | Share of episodes ended by a fall at the end |
+|---|---|---|---|---|
+| N | yes | 12.2 / 19.8 / 22.6 / 22.6 / 23.0 | 0.31 / 0.31 / 0.31 | 0.03 |
+| O | no | 12.4 / 11.7 / 19.0 / 20.1 / 19.3 | 0.15 / 0.19 / 0.18 | 0.04 |
+
+- The mixed delay is learnable from scratch even without the age input (O): standing appears
+  between iteration 2000 and 2500. Probe G was stopped at 2000, just before. So the stage with a
+  fixed delay (J, stage 1) was not needed; what the stuck probes lacked was iterations.
+- With the age input the policy stands earlier (before iteration 2000) and better: mean reward
+  23.0 instead of 19.3, reward for standing 0.31 instead of 0.18. That is as good as with a fixed
+  delay of 20 ms (stage 1: 23.2 and 0.34).
+- One seed each. On the real rig the age comes from a timestamp on the camera frame.
 
 ### Why the termination `too_fast` exists
 
