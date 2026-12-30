@@ -27,14 +27,12 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.utils import configclass
-from isaaclab.utils.noise import GaussianNoiseCfg
 from isaaclab.visualizers import VisualizerCfg
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
 from .mdp import (
     MotorTorqueActionCfg,
     adapt_sensor_noise,
-    camera_rod_state,
     fell_after_standing,
     friction_factor,
     joint_pos_sin_cos,
@@ -43,6 +41,7 @@ from .mdp import (
     reset_some_to_hanging,
     standing,
     standing_centered,
+    strobe_measurement,
     upright,
 )
 from .robot_cfg import DISK_JOINT, DISK_ROD_CFG, ROD_JOINT, SYSTEM_CONFIG
@@ -93,9 +92,11 @@ ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 # Camera measuring the rod angle beta
 CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
 CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
+CAMERA_FRAME_LOSS = 0.01  # chance per frame that the rod is not found, the frame before is repeated; 0.0 = off
+# The encoder is read at the camera's strobe, so this delay applies to disk and rod alike.
 CAMERA_DELAY_STEPS = (1, 2)  # in policy steps of 10 ms: 10 or 20 ms; (0, 0) switches it off
 CAMERA_DELAY_HOLD = 1.0  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
-# The sensor disturbances (encoder and camera noise, camera offset) grow while the policy copes:
+# The sensor disturbances (encoder and camera noise, camera offset, lost frames) grow while the policy copes:
 # every SENSOR_NOISE_INTERVAL control steps their share of the full size goes up by
 # SENSOR_NOISE_STEP if the finished episodes earned more than SENSOR_NOISE_GROW_ABOVE of the
 # reward for an upright rod, and down if they earned less than SENSOR_NOISE_SHRINK_BELOW.
@@ -152,20 +153,17 @@ class ObservationsCfg:
     class PolicyCfg(ObsGroup):
         """Seven numbers per control step, in this order, for the last OBSERVATION_HISTORY steps."""
 
-        # encoder: [sin(alpha), cos(alpha)]
-        disk_angle = ObsTerm(func=joint_pos_sin_cos, params={"asset_cfg": DISK})
-        # encoder: alpha_dot [rad/s]
-        disk_speed = ObsTerm(
-            func=mdp.joint_vel, params={"asset_cfg": DISK}, noise=GaussianNoiseCfg(std=ENCODER_SPEED_NOISE)
-        )
-        # camera: [sin(beta), cos(beta), beta_dot], with offset, noise and delay; beta_dot is the
-        # difference of two successive measured angles, so it carries sqrt(2) * angle noise / 0.01 s
-        rod_camera = ObsTerm(
-            func=camera_rod_state,
+        # encoder and camera, both taken at the camera's strobe and both delayed by the same time:
+        # [sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot]. beta_dot is the
+        # difference of two measured angles, so it carries sqrt(2) * angle noise / 0.01 s.
+        sensors = ObsTerm(
+            func=strobe_measurement,
             params={
-                "asset_cfg": ROD,
+                "asset_cfg": BOTH,
+                "encoder_speed_noise_std": ENCODER_SPEED_NOISE,
                 "angle_offset_range": CAMERA_ANGLE_OFFSET_RANGE,
                 "angle_noise_std": CAMERA_ANGLE_NOISE,
+                "frame_loss_prob": CAMERA_FRAME_LOSS,
             },
             delay_min_lag=CAMERA_DELAY_STEPS[0],
             delay_max_lag=CAMERA_DELAY_STEPS[1],

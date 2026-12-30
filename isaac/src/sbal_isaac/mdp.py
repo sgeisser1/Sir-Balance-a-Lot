@@ -287,22 +287,22 @@ class adapt_sensor_noise(ManagerTermBase):
     by ``step`` if the finished episodes earned more than ``grow_above`` of the reward
     ``reward_term``, and lowered by ``step`` if they earned less than ``shrink_below``. So the
     policy first learns to swing up and stand without noise and then gets used to the noise at
-    its own pace. Scaled are the encoder speed noise and the camera's angle offset and angle
-    noise (and with it the noise of the speed computed from the angles). The camera delay is not
-    scaled.
+    its own pace. Scaled are the encoder speed noise, the camera's angle offset and angle noise
+    (and with it the noise of the speed computed from the angles) and the chance of a lost frame.
+    The delay is not scaled.
 
     The share is not stored in a checkpoint: a continued training starts at ``start_share`` again.
     Without this term (``cfg.curriculum = None``) the sensors have their full disturbances.
     """
 
+    SCALED = ("encoder_speed_noise_std", "angle_offset_range", "angle_noise_std", "frame_loss_prob")
+    """Parameters of the observation term ``sensors`` that are scaled."""
+
     def __init__(self, cfg: CurriculumTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
         # the observation manager works on its own copy of the configuration, so change that one
-        policy = env.observation_manager.cfg.policy
-        self._encoder_noise = policy.disk_speed.noise
-        self._camera = policy.rod_camera.params
-        self._full_encoder_std = self._encoder_noise.std
-        self._full_camera = {name: self._camera[name] for name in ("angle_offset_range", "angle_noise_std")}
+        self._sensors = env.observation_manager.cfg.policy.sensors.params
+        self._full = {name: self._sensors[name] for name in self.SCALED}
         self._share = float(cfg.params["start_share"])
         self._score = 0.0  # running mean of the reward of finished episodes
         self._next_change = int(cfg.params["interval_steps"])
@@ -310,10 +310,8 @@ class adapt_sensor_noise(ManagerTermBase):
 
     def _set_share(self, share: float) -> None:
         """Scale all sensor disturbances to the given share of their full size."""
-        self._encoder_noise.std = share * self._full_encoder_std
-        low, high = self._full_camera["angle_offset_range"]
-        self._camera["angle_offset_range"] = (share * low, share * high)
-        self._camera["angle_noise_std"] = share * self._full_camera["angle_noise_std"]
+        for name, full in self._full.items():
+            self._sensors[name] = tuple(share * x for x in full) if isinstance(full, tuple) else share * full
 
     def __call__(
         self,
@@ -403,29 +401,35 @@ class MotorTorqueActionCfg(JointEffortActionCfg):
     """Number of cogging bumps per turn of the disk."""
 
 
-class camera_rod_state(ManagerTermBase):
-    """Observe the rod the way the camera does.
+class strobe_measurement(ManagerTermBase):
+    """Observe disk and rod the way the real rig does: everything belongs to one camera frame.
 
-    The image pipeline delivers ``beta``, the rod angle relative to the disk.
-    The measurement has a fixed offset (e.g. markers not placed exactly), drawn
-    per environment at every reset, and noise that changes every step. The delay
-    of the camera is set on the observation term itself.
+    The camera is the clock. At its strobe the microcontroller stores the encoder values, so disk
+    and rod are measured at the same moment, and the delay set on the observation term applies to
+    both.
 
-    The camera does not measure a speed. As on the real rig, ``beta_dot`` is the
-    difference of two successive measured angles divided by the time between them.
-    The fixed offset cancels in it, the angle noise does not: a noise of ``sigma``
-    in the angle gives ``sqrt(2) * sigma / dt`` in the speed.
+    * Encoder: the disk angle ``alpha`` is exact, its speed has noise.
+    * Camera: the image pipeline delivers ``beta``, the rod angle relative to the disk, with a
+      fixed offset (e.g. markers not placed exactly), drawn per environment at every reset, and
+      noise that changes every frame. The camera does not measure a speed: ``beta_dot`` is the
+      difference of two measured angles divided by the time between them. The offset cancels in
+      it, the angle noise does not: a noise of ``sigma`` gives ``sqrt(2) * sigma / dt``.
+    * Lost frames: with a given chance the rod is not found in a frame (blur, lighting, a late
+      image). Then the rod values of the frame before are repeated, and the next speed is taken
+      over the longer time. The encoder values still arrive.
 
-    Returns ``[sin(beta), cos(beta), beta_dot]`` as measured, shape ``(num_envs, 3)``.
+    Returns ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot]`` as measured,
+    shape ``(num_envs, 6)``.
     """
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
         self._angle_offset = torch.zeros(env.num_envs, device=env.device)
-        self._last_angle = torch.zeros(env.num_envs, device=env.device)  # measured angle of the frame before
-        self._has_last = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        self._last_angle = torch.zeros(env.num_envs, device=env.device)  # measured angle of the last good frame
+        self._frames_since = torch.zeros(env.num_envs, device=env.device)  # frames since then; 0 = none yet
+        self._rod = torch.zeros(env.num_envs, 3, device=env.device)  # rod values of the last good frame
         self._frame = -1  # control step of the newest frame, so that a second call in a step repeats it
-        self._measurement = torch.zeros(env.num_envs, 3, device=env.device)
+        self._measurement = torch.zeros(env.num_envs, 6, device=env.device)
         self.reset()
 
     def reset(self, env_ids=None) -> None:
@@ -433,39 +437,53 @@ class camera_rod_state(ManagerTermBase):
         ids = slice(None) if env_ids is None else env_ids
         offset_range = self.cfg.params["angle_offset_range"]
         self._angle_offset[ids] = sample_uniform(*offset_range, (self.num_envs,), self._angle_offset.device)[ids]
-        self._has_last[ids] = False
+        self._frames_since[ids] = 0
         self._frame = -1
 
     def __call__(
         self,
         env: ManagerBasedRLEnv,
         asset_cfg: SceneEntityCfg,
+        encoder_speed_noise_std: float,
         angle_offset_range: tuple[float, float],
         angle_noise_std: float,
+        frame_loss_prob: float,
     ) -> torch.Tensor:
         """Compute the measurement.
 
         Args:
             env: The environment.
-            asset_cfg: The robot with the rod joint selected.
-            angle_offset_range: Range of the fixed angle offset [rad]. Used in :meth:`reset`.
-            angle_noise_std: Standard deviation of the angle noise [rad].
+            asset_cfg: The robot with the disk joint first and the rod joint second.
+            encoder_speed_noise_std: Standard deviation of the noise of the disk speed [rad/s].
+            angle_offset_range: Range of the fixed offset of the rod angle [rad]. Used in :meth:`reset`.
+            angle_noise_std: Standard deviation of the noise of the rod angle [rad].
+            frame_loss_prob: Chance per frame that the rod is not found.
 
         Returns:
-            ``[sin(beta), cos(beta), beta_dot]`` as measured, shape ``(num_envs, 3)``.
+            ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot]`` as measured,
+            shape ``(num_envs, 6)``.
         """
         frame = getattr(env, "common_step_counter", 0)
         if frame == self._frame:
             return self._measurement.clone()
         asset: Articulation = env.scene[asset_cfg.name]
-        beta = asset.data.joint_pos.torch[:, asset_cfg.joint_ids].sum(dim=1)
+        alpha, beta = asset.data.joint_pos.torch[:, asset_cfg.joint_ids].unbind(dim=1)
+        alpha_dot, true_beta_dot = asset.data.joint_vel.torch[:, asset_cfg.joint_ids].unbind(dim=1)
+        alpha_dot = alpha_dot + encoder_speed_noise_std * torch.randn_like(alpha_dot)
         beta = beta + self._angle_offset + angle_noise_std * torch.randn_like(beta)
-        # the first frame of an episode has no frame before it: use the true speed there
-        true_speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids].sum(dim=1)
-        last = torch.where(self._has_last, self._last_angle, beta - true_speed * env.step_dt)
-        beta_dot = wrap_to_pi(beta - last) / env.step_dt
-        self._last_angle[:] = beta
-        self._has_last[:] = True
+
+        first = self._frames_since == 0  # the first frame of an episode is never lost
+        lost = (torch.rand_like(beta) < frame_loss_prob) & ~first
+        # the first frame has no frame before it: use the true speed there
+        last = torch.where(first, beta - true_beta_dot * env.step_dt, self._last_angle)
+        frames = torch.clamp(self._frames_since, min=1.0)
+        beta_dot = wrap_to_pi(beta - last) / (frames * env.step_dt)
+        rod = torch.stack([torch.sin(beta), torch.cos(beta), beta_dot], dim=1)
+        self._rod = torch.where(lost.unsqueeze(1), self._rod, rod)
+        self._last_angle = torch.where(lost, self._last_angle, beta)
+        self._frames_since = torch.where(lost, self._frames_since + 1, torch.ones_like(self._frames_since))
+
         self._frame = frame
-        self._measurement = torch.stack([torch.sin(beta), torch.cos(beta), beta_dot], dim=1)
+        disk = torch.stack([torch.sin(alpha), torch.cos(alpha), alpha_dot], dim=1)
+        self._measurement = torch.cat([disk, self._rod], dim=1)
         return self._measurement.clone()

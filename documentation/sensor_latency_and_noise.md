@@ -206,9 +206,10 @@ Two general lessons:
 | Privileged critic | built in |
 | Curriculum | built in for the noise, by performance; the delay is switched by hand |
 | Measure latency and noise on the real rig | open |
-| Align disk angle and camera frame in time | open; in simulation the skew is part of the task today |
+| Align disk angle and camera frame in time | built in: the encoder is read at the camera's strobe, disk and rod have the same delay |
 | Rod speed from angle differences, as on the real rig | built in for the camera; the encoder speed still has its own independent noise |
-| Action-rate reward | open; today the reward asks for a rod slower than 0.2 rad/s |
+| Lost camera frames | built in: 1 % of the frames, the frame before is repeated |
+| Action-rate reward | built in (`torque_change`); the standing reward now allows 0.5 rad/s |
 | Age of the camera frame as policy input | open |
 | Actuator delay | not modelled |
 

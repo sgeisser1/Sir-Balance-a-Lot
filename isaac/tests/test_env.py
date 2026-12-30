@@ -35,8 +35,8 @@ def env():
     cfg.events.friction.params["friction_distribution_params"] = FRICTION_RANGE
     cfg.actions.motor_torque.gain_range = TORQUE_GAIN_RANGE
     cfg.actions.motor_torque.cogging_amplitude_range = COGGING_AMPLITUDE_RANGE
-    cfg.observations.policy.rod_camera.delay_min_lag = CAMERA_DELAY_STEPS[0]
-    cfg.observations.policy.rod_camera.delay_max_lag = CAMERA_DELAY_STEPS[1]
+    cfg.observations.policy.sensors.delay_min_lag = CAMERA_DELAY_STEPS[0]
+    cfg.observations.policy.sensors.delay_max_lag = CAMERA_DELAY_STEPS[1]
     environment = gym.make("Sbal-Disk-Rod", cfg=cfg)
     yield environment
     environment.close()
@@ -82,8 +82,6 @@ def test_observation_history(env) -> None:
         obs, *_ = env.step(torch.full((NUM_ENVS, 1), command, device=env.unwrapped.device))
     steps = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)
     assert torch.allclose(steps[:, -3:, 6], torch.tensor([0.1, 0.2, 1.0]).expand(NUM_ENVS, 3))
-    true_sin = torch.sin(robot_data(env).joint_pos.torch[:, DISK])
-    assert torch.allclose(steps[:, -1, 0], true_sin, atol=1e-5)
 
 
 def test_critic_sees_true_state(env) -> None:
@@ -120,19 +118,22 @@ def test_sensor_noise_follows_the_reward(env) -> None:
         return unwrapped.curriculum_manager._curriculum_state["sensor_noise"]["share"]
 
     def encoder_error() -> torch.Tensor:
-        """Step once and return the largest difference of observed and true disk speed."""
-        obs, *_ = env.step(no_torque)
-        newest = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)[:, -1]
-        return (newest[:, 2] - robot_data(env).joint_vel.torch[:, DISK]).abs().max()
+        """Step once and return the largest difference of measured and true disk speed."""
+        env.step(no_torque)
+        term = sensors_term(env)
+        measured = term.func(unwrapped, **term.params)
+        return (measured[:, 2] - robot_data(env).joint_vel.torch[:, DISK]).abs().max()
 
     try:
         assert encoder_error() < 1e-5  # no noise at the start
         counter = 10 * interval
         assert share_after(0.95, counter) == pytest.approx(step)  # good enough: grows
         assert share_after(0.95, counter + 1) == pytest.approx(step)  # but only once per interval
-        assert policy.disk_speed.noise.std == pytest.approx(step * env_cfg.ENCODER_SPEED_NOISE)
-        assert policy.rod_camera.params["angle_noise_std"] == pytest.approx(step * env_cfg.CAMERA_ANGLE_NOISE)
-        offset = policy.rod_camera.params["angle_offset_range"]
+        sensors = policy.sensors.params
+        assert sensors["encoder_speed_noise_std"] == pytest.approx(step * env_cfg.ENCODER_SPEED_NOISE)
+        assert sensors["angle_noise_std"] == pytest.approx(step * env_cfg.CAMERA_ANGLE_NOISE)
+        assert sensors["frame_loss_prob"] == pytest.approx(step * env_cfg.CAMERA_FRAME_LOSS)
+        offset = sensors["angle_offset_range"]
         assert offset == pytest.approx(tuple(step * x for x in env_cfg.CAMERA_ANGLE_OFFSET_RANGE))
         unwrapped.common_step_counter = counter + 1  # keep the next step inside the interval
         assert encoder_error() > 1e-5  # the observation itself is off now
@@ -276,33 +277,70 @@ def test_too_fast_joint_ends_episode(env) -> None:
     assert too_fast[0] and not too_fast[1:].any()
 
 
+def sensors_term(env):
+    """Return the configuration of the observation term ``sensors`` that the environment computes from."""
+    manager = env.unwrapped.observation_manager
+    return manager._group_obs_term_cfgs["policy"][manager.active_terms["policy"].index("sensors")]
+
+
 def test_camera_speed_is_difference_of_angles(env) -> None:
     """The rod speed of the camera is the difference of two successive measured angles over the time step."""
     unwrapped = env.unwrapped
-    manager = unwrapped.observation_manager
-    term = manager._group_obs_term_cfgs["policy"][manager.active_terms["policy"].index("rod_camera")]
+    term = sensors_term(env)
     torque = torch.full((NUM_ENVS, 1), 0.3, device=unwrapped.device)
     env.reset()
     env.step(torque)
     before = term.func(unwrapped, **term.params)  # a second call in the same step repeats the frame
     env.step(torque)
     now = term.func(unwrapped, **term.params)
-    turned = torch.atan2(now[:, 0], now[:, 1]) - torch.atan2(before[:, 0], before[:, 1])
+    turned = torch.atan2(now[:, 3], now[:, 4]) - torch.atan2(before[:, 3], before[:, 4])
     turned = torch.atan2(torch.sin(turned), torch.cos(turned))
     alive = unwrapped.episode_length_buf > 1  # an episode that just started has no frame before
     assert alive.any()
-    assert torch.allclose(now[alive, 2], turned[alive] / unwrapped.step_dt, atol=1e-3)
-    assert (now[alive, 2].abs() > 1e-3).any()
+    assert torch.allclose(now[alive, 5], turned[alive] / unwrapped.step_dt, atol=1e-3)
+    assert (now[alive, 5].abs() > 1e-3).any()
 
 
-def test_camera_is_delayed(env) -> None:
-    """The rod angle in the observation must lag the true one while the rod falls."""
-    torch.manual_seed(0)
+def test_lost_frame_repeats_the_rod(env) -> None:
+    """Without a new frame the rod values stay, the disk values go on, and the next speed spans the gap."""
+    unwrapped = env.unwrapped
+    term = sensors_term(env)
+    torque = torch.full((NUM_ENVS, 1), 0.3, device=unwrapped.device)
     env.reset()
-    action = torch.zeros(NUM_ENVS, 1, device=env.unwrapped.device)
-    for _ in range(15):
-        obs, *_ = env.step(action)
-    true_cos = torch.cos(robot_data(env).joint_pos.torch[:, ROD])
-    # a falling rod is further from beta = 0 (smaller cosine) now than when the camera saw it
-    newest_cos = obs["policy"][:, -OBSERVATION_SIZE + 4]
-    assert (newest_cos - true_cos).mean() > 0.01
+    env.step(torque)
+    seen = term.func(unwrapped, **term.params)
+    try:
+        term.params["frame_loss_prob"] = 1.0
+        for _ in range(2):
+            env.step(torque)
+        lost = term.func(unwrapped, **term.params)
+    finally:
+        term.params["frame_loss_prob"] = 0.0
+    env.step(torque)
+    found = term.func(unwrapped, **term.params)
+    alive = unwrapped.episode_length_buf > 3  # no reset in between
+    assert alive.any()
+    assert torch.equal(lost[alive, 3:], seen[alive, 3:])
+    assert (lost[alive, 2] - seen[alive, 2]).abs().min() > 1e-3  # the disk speeds up under the torque
+    turned = torch.atan2(found[:, 3], found[:, 4]) - torch.atan2(seen[:, 3], seen[:, 4])
+    turned = torch.atan2(torch.sin(turned), torch.cos(turned))
+    assert torch.allclose(found[alive, 5], turned[alive] / (3 * unwrapped.step_dt), atol=1e-3)
+
+
+def test_disk_and_rod_have_the_same_delay(env) -> None:
+    """The policy gets the whole measurement of one earlier frame, the disk as old as the rod."""
+    unwrapped = env.unwrapped
+    term = sensors_term(env)
+    lags = unwrapped.observation_manager._group_obs_term_delay_buffer["policy"]["sensors"].time_lags
+    torque = torch.full((NUM_ENVS, 1), 0.3, device=unwrapped.device)
+    env.reset()
+    frames = []
+    for _ in range(CAMERA_DELAY_STEPS[1] + 3):
+        obs, *_ = env.step(torque)
+        frames.append(term.func(unwrapped, **term.params))
+    assert (unwrapped.episode_length_buf > CAMERA_DELAY_STEPS[1]).all()  # no reset in between
+    assert lags.min() >= CAMERA_DELAY_STEPS[0] and lags.max() <= CAMERA_DELAY_STEPS[1]
+    newest = obs["policy"].reshape(NUM_ENVS, OBSERVATION_HISTORY, OBSERVATION_SIZE)[:, -1, :6]
+    for env_id, lag in enumerate(lags.tolist()):
+        assert torch.allclose(newest[env_id], frames[-1 - lag][env_id], atol=1e-5)
+        assert not torch.allclose(newest[env_id, :3], frames[-1][env_id, :3], atol=1e-4)  # the disk is old too

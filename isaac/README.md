@@ -68,11 +68,11 @@ The test rig's masses are estimates until the printed parts are weighed. Its dis
 
 ## Randomization
 All ranges are in one block at the top of `src/sbal_isaac/env_cfg.py`, switched off by default, each with a first value to try. The values they scale are in `configs/system/disk_rod_bench.yml`.
-Single values can also be changed for one run from the command line (see [Hydra](../documentation/hydra.md)), e.g. a camera delay of 10 ms:
+Single values can also be changed for one run from the command line (see [Hydra](../documentation/hydra.md)), e.g. a sensor delay of 10 ms:
 
 ```bash
 uv run isaaclab train --rl_library rsl_rl --task Sbal-Disk-Rod \
-    env.observations.policy.rod_camera.delay_min_lag=1 env.observations.policy.rod_camera.delay_max_lag=1
+    env.observations.policy.sensors.delay_min_lag=1 env.observations.policy.sensors.delay_max_lag=1
 ```
 
 ## Layout
