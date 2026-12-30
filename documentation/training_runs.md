@@ -80,6 +80,9 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_03-36-28_probeQ_one_run_noise_by_performance                        from scratch, iterations 0 to 2050 (PC hang)
   └─ 2026-12-30_10-53-22_probeQ2_continued                             iterations 2050 to 8999
 
+2026-12-30_12-52-44_speed_from_angle_difference   from scratch, iterations 0 to 8999 (running)
+2026-12-30_12-55-28_smooth_torque_reward          from scratch, iterations 0 to 8999 (running)
+
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
 ```
@@ -121,6 +124,8 @@ made from the TensorBoard logs and is not regenerated automatically.
 | `2026-12-30_02-04-54_probeO_delay_mix_baseline` | nothing | 0 to 3999 | `2645a97` plus a command-line override | Probe: as N without the age input. This is probe G with twice the iterations. |
 | `2026-12-30_03-05-44_probeP_one_run_camera_age_noise_by_performance` | nothing | 0 to 8999 | `2645a97` plus the uncommitted change of N | Probe: everything in one run: delay 1 or 2 steps from the start, age input, sensor noise by performance. |
 | `2026-12-30_03-36-28_probeQ_one_run_noise_by_performance` | nothing | 0 to 8999 | `46f40d0` | Probe: as P without the age input, i.e. the code as committed, no overrides. |
+| `2026-12-30_12-52-44_speed_from_angle_difference` | nothing | 0 to 8999 | `59d15ad` | The camera's rod speed is the difference of two successive measured angles divided by 10 ms, as on the real rig, instead of the true speed plus 0.3 rad/s of noise. With the angle noise of 0.01 rad this is a speed noise of 1.4 rad/s. Compare with probe Q. |
+| `2026-12-30_12-55-28_smooth_torque_reward` | nothing | 0 to 8999 | `6049901` | As the run before, plus: new reward `torque_change` (squared change of the policy output, weight -0.1), and `speed_scale` of both standing rewards from 0.2 to 0.5 rad/s. Two changes at once. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
