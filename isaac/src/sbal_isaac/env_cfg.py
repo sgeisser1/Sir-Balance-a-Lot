@@ -289,9 +289,10 @@ class RewardsCfg:
     # rod points up in the world: alpha + beta = 0
     rod_upright = RewTerm(func=upright, weight=1.0, params={"asset_cfg": BOTH})
     # rod stands: upright in the world within about 5 deg and nearly at rest, whatever the disk angle
-    # (speed_scale 0.2: at 0.2 rad/s the reward is down to about a third, so slow swaying costs too)
+    # (speed_scale 0.5: at 0.5 rad/s the reward is down to about a third. With 0.2 the sensor noise,
+    # which shakes the rod at about 1 rad/s, left no slope towards a calmer rod.)
     rod_standing = RewTerm(
-        func=standing, weight=0.5, params={"angle_scale": math.radians(5), "speed_scale": 0.2, "asset_cfg": BOTH}
+        func=standing, weight=0.5, params={"angle_scale": math.radians(5), "speed_scale": 0.5, "asset_cfg": BOTH}
     )
     # rod stands AND the hinge is on top of the disk, within about 15 deg. Without this the rod
     # often stands with the disk turned to the side: hinge_on_top is nearly flat around alpha = 0.
@@ -300,7 +301,7 @@ class RewardsCfg:
         weight=0.5,
         params={
             "angle_scale": math.radians(5),
-            "speed_scale": 0.2,
+            "speed_scale": 0.5,
             "disk_angle_scale": math.radians(15),
             "asset_cfg": BOTH,
         },
@@ -312,6 +313,9 @@ class RewardsCfg:
     hinge_on_top = RewTerm(func=upright, weight=0.3, params={"asset_cfg": DISK})
     # use little torque (the term sees the policy output, so 1.0 = TORQUE_MAX)
     torque = RewTerm(func=mdp.action_l2, weight=-0.05)
+    # change the torque smoothly: squared difference of two successive policy outputs. Sensor noise
+    # that passes through the policy to the motor costs here.
+    torque_change = RewTerm(func=mdp.action_rate_l2, weight=-0.1)
     # do not spin the disk fast
     disk_speed = RewTerm(func=mdp.joint_vel_l2, weight=-0.002, params={"asset_cfg": DISK})
     # do not swing the rod fast
