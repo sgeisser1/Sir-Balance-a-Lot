@@ -414,10 +414,11 @@ class strobe_measurement(ManagerTermBase):
       noise that changes every frame. The camera does not measure a speed: ``beta_dot`` is the
       difference of two measured angles divided by the time between them. The offset cancels in
       it, the angle noise does not: a noise of ``sigma`` gives ``sqrt(2) * sigma / dt``.
-    * Lost frames: with a given chance the rod is not found in a frame (blur, lighting, a late
-      image). Then the rod values of the frame before are repeated and ``rod_seen`` is 0, so the
-      policy knows that they are old. The next speed is taken over the longer time. The encoder
-      values still arrive.
+    * Lost frames: with a given chance per frame the camera loses the rod (blur, lighting, a late
+      image), for one frame or for several in a row. Meanwhile the rod values of the last good
+      frame are repeated and ``rod_seen`` is 0, so the policy knows that they are old. The next
+      speed is taken over the longer time. The encoder values still arrive. With
+      ``report_lost_frames`` off, ``rod_seen`` stays 1 (to test what the flag is worth).
 
     Returns ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot, rod_seen]`` as
     measured, shape ``(num_envs, 7)``.
@@ -429,6 +430,7 @@ class strobe_measurement(ManagerTermBase):
         self._last_angle = torch.zeros(env.num_envs, device=env.device)  # measured angle of the last good frame
         self._frames_since = torch.zeros(env.num_envs, device=env.device)  # frames since then; 0 = none yet
         self._rod = torch.zeros(env.num_envs, 3, device=env.device)  # rod values of the last good frame
+        self._lost_left = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)  # frames still to lose
         self._frame = -1  # control step of the newest frame, so that a second call in a step repeats it
         self._measurement = torch.zeros(env.num_envs, 7, device=env.device)
         self.reset()
@@ -439,6 +441,7 @@ class strobe_measurement(ManagerTermBase):
         offset_range = self.cfg.params["angle_offset_range"]
         self._angle_offset[ids] = sample_uniform(*offset_range, (self.num_envs,), self._angle_offset.device)[ids]
         self._frames_since[ids] = 0
+        self._lost_left[ids] = 0
         self._frame = -1
 
     def __call__(
@@ -449,6 +452,8 @@ class strobe_measurement(ManagerTermBase):
         angle_offset_range: tuple[float, float],
         angle_noise_std: float,
         frame_loss_prob: float,
+        frame_loss_max_frames: int,
+        report_lost_frames: bool,
     ) -> torch.Tensor:
         """Compute the measurement.
 
@@ -458,7 +463,9 @@ class strobe_measurement(ManagerTermBase):
             encoder_speed_noise_std: Standard deviation of the noise of the disk speed [rad/s].
             angle_offset_range: Range of the fixed offset of the rod angle [rad]. Used in :meth:`reset`.
             angle_noise_std: Standard deviation of the noise of the rod angle [rad].
-            frame_loss_prob: Chance per frame that the rod is not found.
+            frame_loss_prob: Chance per frame that the camera starts to lose the rod.
+            frame_loss_max_frames: A loss lasts 1 to this many frames, each length equally likely.
+            report_lost_frames: Whether ``rod_seen`` reports the lost frames. If False it is always 1.
 
         Returns:
             ``[sin(alpha), cos(alpha), alpha_dot, sin(beta), cos(beta), beta_dot, rod_seen]`` as
@@ -474,7 +481,11 @@ class strobe_measurement(ManagerTermBase):
         beta = beta + self._angle_offset + angle_noise_std * torch.randn_like(beta)
 
         first = self._frames_since == 0  # the first frame of an episode is never lost
-        lost = (torch.rand_like(beta) < frame_loss_prob) & ~first
+        starts = (torch.rand_like(beta) < frame_loss_prob) & (self._lost_left == 0) & ~first
+        lengths = torch.randint_like(self._lost_left, 1, frame_loss_max_frames + 1)
+        self._lost_left = torch.where(starts, lengths, self._lost_left)
+        lost = self._lost_left > 0
+        self._lost_left = torch.clamp(self._lost_left - 1, min=0)
         # the first frame has no frame before it: use the true speed there
         last = torch.where(first, beta - true_beta_dot * env.step_dt, self._last_angle)
         frames = torch.clamp(self._frames_since, min=1.0)
@@ -486,5 +497,6 @@ class strobe_measurement(ManagerTermBase):
 
         self._frame = frame
         disk = torch.stack([torch.sin(alpha), torch.cos(alpha), alpha_dot], dim=1)
-        self._measurement = torch.cat([disk, self._rod, (~lost).float().unsqueeze(1)], dim=1)
+        rod_seen = (~lost).float() if report_lost_frames else torch.ones_like(beta)
+        self._measurement = torch.cat([disk, self._rod, rod_seen.unsqueeze(1)], dim=1)
         return self._measurement.clone()

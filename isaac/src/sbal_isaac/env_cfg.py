@@ -92,7 +92,11 @@ ENCODER_SPEED_NOISE = 0.1  # [rad/s] standard deviation; 0.0 switches it off
 # Camera measuring the rod angle beta
 CAMERA_ANGLE_OFFSET_RANGE = (-0.02, 0.02)  # [rad] fixed per episode, about +-1 deg; (0.0, 0.0) switches it off
 CAMERA_ANGLE_NOISE = 0.01  # [rad] standard deviation, about 0.6 deg; 0.0 switches it off
-CAMERA_FRAME_LOSS = 0.01  # chance per frame that the rod is not found; the policy is told; 0.0 switches it off
+# Lost frames: with the first chance per frame the camera loses the rod, for 1 to MAX frames in a
+# row (each length equally likely). 0.025 and 3 lose about 5 % of all frames. 0.0 switches it off.
+CAMERA_FRAME_LOSS = 0.025
+CAMERA_FRAME_LOSS_MAX_FRAMES = 3
+CAMERA_REPORT_LOST_FRAMES = True  # the policy input rod_seen reports them; False keeps it at 1
 # The encoder is read at the camera's strobe, so this delay applies to disk and rod alike.
 CAMERA_DELAY_STEPS = (1, 2)  # in policy steps of 10 ms: 10 or 20 ms; (0, 0) switches it off
 CAMERA_DELAY_HOLD = 1.0  # chance per step that the delay stays as it is; 1.0 keeps it for the whole episode
@@ -165,6 +169,8 @@ class ObservationsCfg:
                 "angle_offset_range": CAMERA_ANGLE_OFFSET_RANGE,
                 "angle_noise_std": CAMERA_ANGLE_NOISE,
                 "frame_loss_prob": CAMERA_FRAME_LOSS,
+                "frame_loss_max_frames": CAMERA_FRAME_LOSS_MAX_FRAMES,
+                "report_lost_frames": CAMERA_REPORT_LOST_FRAMES,
             },
             delay_min_lag=CAMERA_DELAY_STEPS[0],
             delay_max_lag=CAMERA_DELAY_STEPS[1],

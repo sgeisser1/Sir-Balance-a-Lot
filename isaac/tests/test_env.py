@@ -309,13 +309,16 @@ def test_lost_frame_repeats_the_rod(env) -> None:
     env.reset()
     env.step(torque)
     seen = term.func(unwrapped, **term.params)
+    max_frames = term.params["frame_loss_max_frames"]
     try:
         term.params["frame_loss_prob"] = 1.0
+        term.params["frame_loss_max_frames"] = 1
         for _ in range(2):
             env.step(torque)
         lost = term.func(unwrapped, **term.params)
     finally:
         term.params["frame_loss_prob"] = 0.0
+        term.params["frame_loss_max_frames"] = max_frames
     env.step(torque)
     found = term.func(unwrapped, **term.params)
     alive = unwrapped.episode_length_buf > 3  # no reset in between
@@ -326,6 +329,32 @@ def test_lost_frame_repeats_the_rod(env) -> None:
     turned = torch.atan2(found[:, 3], found[:, 4]) - torch.atan2(seen[:, 3], seen[:, 4])
     turned = torch.atan2(torch.sin(turned), torch.cos(turned))
     assert torch.allclose(found[alive, 5], turned[alive] / (3 * unwrapped.step_dt), atol=1e-3)
+
+
+def test_frames_are_lost_in_a_row(env) -> None:
+    """One loss lasts one to three frames without a gap, and not every loss has the same length."""
+    unwrapped = env.unwrapped
+    term = sensors_term(env)
+    torque = torch.zeros((NUM_ENVS, 1), device=unwrapped.device)
+    env.reset()
+    env.step(torque)
+    max_frames = term.params["frame_loss_max_frames"]
+    seen = []
+    try:
+        term.params["frame_loss_max_frames"] = 3
+        for step in range(5):
+            term.params["frame_loss_prob"] = 1.0 if step == 0 else 0.0
+            env.step(torque)
+            seen.append(term.func(unwrapped, **term.params)[:, 6])
+    finally:
+        term.params["frame_loss_prob"] = 0.0
+        term.params["frame_loss_max_frames"] = max_frames
+    seen = torch.stack(seen, dim=1)  # (envs, steps)
+    lost_frames = (seen == 0).sum(dim=1)
+    assert lost_frames.min() >= 1 and lost_frames.max() <= 3
+    assert len(lost_frames.unique()) >= 2
+    assert (seen.diff(dim=1) >= 0).all()  # once the rod is seen again it stays seen
+    assert (seen[:, 3:] == 1).all()
 
 
 def test_disk_and_rod_have_the_same_delay(env) -> None:
