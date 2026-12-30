@@ -82,8 +82,8 @@ made from the TensorBoard logs and is not regenerated automatically.
 
 2026-12-30_12-52-44_speed_from_angle_difference   from scratch, iterations 0 to 8999
 2026-12-30_12-55-28_smooth_torque_reward          from scratch, iterations 0 to 8999
-2026-12-30_13-15-11_strobe_measurement            from scratch, iterations 0 to 8999 (running)
-2026-12-30_13-29-20_rod_seen_flag                 from scratch, iterations 0 to 8999 (running)
+2026-12-30_13-15-11_strobe_measurement            from scratch, iterations 0 to 8999
+2026-12-30_13-29-20_rod_seen_flag                 from scratch, iterations 0 to 8999
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -536,6 +536,32 @@ GPU. The first computes the camera's rod speed from two successive measured angl
   with the new speed signal is open; the second run has the same speed signal and stood at 2900.
 - The reward for standing of the two runs in the training log (0.14 and 0.24) cannot be
   compared with earlier runs, because `speed_scale` changed. The share of calm robots can.
+
+### The encoder read at the strobe, lost frames, and a flag for them
+
+Two more runs from scratch, 9000 iterations, no overrides. `strobe_measurement` (code
+`60cbfdc`) delays the disk angle and speed like the rod and loses 1 % of the camera frames;
+`rod_seen_flag` (code `2577b8b`) also tells the policy in which frames the rod was lost.
+Measured from the hanging pose with `model_8999`, 256 robots, 10 s, full sensor disturbances.
+Each run is measured with its own code, so these two are measured with the delayed encoder and
+the lost frames, and `smooth_torque_reward` is not.
+
+| Run | Stands from iteration | Full noise from iteration | Stand at the end | Time until up (median / slowest) | Calm |
+|---|---|---|---|---|---|
+| `smooth_torque_reward` | about 2900 | about 5000 | 99.6 % | 0.99 s / 8.93 s | 28.5 % |
+| `strobe_measurement` | about 1050 | about 3100 | 99.6 % | 0.83 s / 8.71 s | 9.0 % |
+| `rod_seen_flag` | about 1150 | about 3200 | 99.6 % | 1.08 s / 2.43 s | 9.8 % |
+
+- With the encoder delayed and frames lost, the policy still swings up and stands in 99.6 % of
+  the robots. Both runs stand at about iteration 1100, earlier than any run before. One seed
+  each, so the earlier start may be chance.
+- Fewer robots stand calm (9 to 10 % instead of 28.5 %). The disk state is now 10 or 20 ms old
+  as well, and the measurement includes the lost frames, so the task is harder; the runs do not
+  separate the two causes.
+- The flag makes no visible difference at a frame loss of 1 %: 9.8 % calm against 9.0 %, the
+  same share standing. The flag stays, because it costs one input and the real pipeline can
+  deliver it. A test with more lost frames, or with several in a row, would show whether the
+  policy uses it.
 
 ### Why the termination `too_fast` exists
 
