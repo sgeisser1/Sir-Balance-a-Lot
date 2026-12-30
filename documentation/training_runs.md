@@ -71,7 +71,7 @@ made from the TensorBoard logs and is not regenerated automatically.
 
 2026-12-29_19-18-52_stage1_delay_20ms_no_noise   from scratch, iterations 0 to 4999
   └─ 2026-12-29_22-10-28_stage2_delay_10_or_20ms_no_noise   iterations 4999 to 10998
-       └─ 2026-12-30_00-32-54_stage3_noise_by_performance              iterations 10998 to 16997 (running)
+       └─ 2026-12-30_00-32-54_stage3_noise_by_performance              iterations 10998 to 16997
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -414,6 +414,39 @@ Delay 10 or 20 ms, fixed per episode, no sensor noise, 6000 iterations on top of
   with a fall at iteration 6500) and then recovers. Probe L was stopped in exactly this phase.
 - From iteration 8000 on it is stable, but below stage 1: reward for standing 0.27 instead of
   0.34, falls in 4 % of the episodes instead of 1 %. Not knowing the delay has a lasting cost.
+
+### Long run in stages, stage 3 (`30_00-32-54_stage3_noise_by_performance`)
+
+Sensor noise by performance (`adapt_sensor_noise`), delay 10 or 20 ms, 6000 iterations on top of
+stage 2. Nothing was set by hand.
+
+| Iteration | 11500 | 12000 | 12500 | 13000 | 13500 | 14000 | 15000 | 16000 | 17000 |
+|---|---|---|---|---|---|---|---|---|---|
+| Share of the full sensor noise | 0.15 | 0.40 | 0.55 | 0.70 | 0.90 | 1.0 | 1.0 | 1.0 | 1.0 |
+| Reward for an upright rod | 0.92 | 0.89 | 0.87 | 0.88 | 0.88 | 0.92 | 0.93 | 0.94 | 0.92 |
+| Reward for standing | 0.27 | 0.19 | 0.14 | 0.11 | 0.08 | 0.08 | 0.09 | 0.12 | 0.12 |
+| Mean reward | 20.9 | 18.5 | 16.7 | 16.9 | 17.0 | 17.1 | 17.4 | 17.9 | 17.7 |
+| Share of episodes ended by a fall | 0.05 | 0.12 | 0.14 | 0.11 | 0.15 | 0.12 | 0.07 | 0.07 | 0.07 |
+
+- The noise reached its full size after about 3000 iterations, a little slower than the fastest
+  possible 2000: the curriculum paused a few times when the reward for an upright rod was at the
+  threshold of 0.85.
+- The end result equals probe M (mean reward 18.0, standing 0.12): the curriculum by performance
+  gets to the same place without a schedule set by hand.
+- The rod stays up (0.92 of 1.0) but not still: the reward for standing drops from 0.27 to 0.12.
+  This matches the earlier measurement that the sensor noise shakes the rod faster than the
+  0.2 rad/s the standing reward allows.
+
+Measured from the hanging pose with `evaluate_swingup.py` (256 robots, 10 s, all sensor
+disturbances at full size, no exploration noise):
+
+| Checkpoint | Stands at the end | Time until up (median) | Calm (swing below 1 deg) |
+|---|---|---|---|
+| stage 3, `model_16997` | 99.6 % | 0.94 s | 23.0 % |
+| stage 2, `model_10998` (never trained with sensor noise) | 49.2 % | 5.33 s | 3.5 % |
+
+So the policy of stage 3 swings up and stands with every disturbance on; what is left is that
+only a quarter of the robots stand calmly.
 
 ### Why the termination `too_fast` exists
 
