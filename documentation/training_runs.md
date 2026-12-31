@@ -89,7 +89,7 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_21-58-09_encoder_now_frame_bursts      from scratch, iterations 0 to 8999
 2026-12-30_21-55-08_encoder_delayed_no_frame_loss from scratch, iterations 0 to 8999
 
-2026-12-31_01-32-32_long_run_40000                from scratch, iterations 0 to 39999 (running)
+2026-12-31_01-32-32_long_run_40000                from scratch, iterations 0 to 39999
 2026-12-31_01-32-33_seed1_encoder_delayed         from scratch, iterations 0 to 2999
 2026-12-31_01-32-41_seed2_encoder_delayed         from scratch, iterations 0 to 2999
 2026-12-31_01-32-37_seed1_encoder_now             from scratch, iterations 0 to 2999
@@ -642,6 +642,29 @@ was trained.
 - Open: at the end of these short runs (sensor noise at 65 to 85 % of its full size) the runs
   with the current encoder fall more often in training (0.17 of the episodes against 0.06).
   Two seeds, and the runs were not trained to the end.
+
+### Does much more training make the standing calmer (`31_01-32-32_long_run_40000`)
+
+The code as committed (encoder delayed, about 5 % of frames lost, flag), 40000 iterations from
+scratch, 8.4 hours. Measured from the hanging pose, 256 robots, 10 s, full sensor disturbances.
+
+![Training curves of the long run and the share of calm robots at four checkpoints](training_long_run.png)
+
+| Checkpoint | Stand at the end | Time until up (median / slowest) | Calm |
+|---|---|---|---|
+| `model_9000` | 99.2 % | 0.92 s / 9.01 s | 11.3 % |
+| `model_20000` | 100.0 % | 0.71 s / 8.11 s | 16.4 % |
+| `model_30000` | 98.8 % | 0.71 s / 8.00 s | 9.8 % |
+| `model_39999` | 99.2 % | 0.70 s / 7.85 s | 13.7 % |
+
+- No. The share of calm robots moves between 10 and 16 % without a trend. Training time is not
+  what limits the calmness with this measurement chain.
+- What the extra training does buy: a faster swing-up (0.92 to 0.70 s), fewer falls in training
+  (0.03 to 0.02 of the episodes) and a slowly rising reward for standing (0.21 to 0.24). Most of
+  that is reached by iteration 20000.
+- So the calmness has to come from somewhere else: less noise in the rod speed (it is the
+  difference of two noisy angles, 1.4 rad/s), a filter or estimator in front of the policy, a
+  longer history, or a reward that asks for it more strictly.
 
 ### Why the termination `too_fast` exists
 
