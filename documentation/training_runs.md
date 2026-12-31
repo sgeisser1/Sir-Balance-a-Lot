@@ -89,6 +89,12 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_21-58-09_encoder_now_frame_bursts      from scratch, iterations 0 to 8999
 2026-12-30_21-55-08_encoder_delayed_no_frame_loss from scratch, iterations 0 to 8999
 
+2026-12-31_01-32-32_long_run_40000                from scratch, iterations 0 to 39999 (running)
+2026-12-31_01-32-33_seed1_encoder_delayed         from scratch, iterations 0 to 2999
+2026-12-31_01-32-41_seed2_encoder_delayed         from scratch, iterations 0 to 2999
+2026-12-31_01-32-37_seed1_encoder_now             from scratch, iterations 0 to 2999
+2026-12-31_01-32-46_seed2_encoder_now             from scratch, iterations 0 to 2999
+
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
 ```
@@ -138,6 +144,9 @@ made from the TensorBoard logs and is not regenerated automatically.
 | `2026-12-30_18-01-37_frame_bursts_without_flag` | nothing | 0 to 8999 | `7eb4da6` | As the run before with `env.observations.policy.sensors.params.report_lost_frames=false`: `rod_seen` is always 1, so the policy is not told about lost frames. Started 5 s later, same seed. |
 | `2026-12-30_21-58-09_encoder_now_frame_bursts` | nothing | 0 to 8999 | `b32dbf3` + patch | Probe: as `frame_bursts_with_flag`, but the disk angle and speed reach the policy without delay. Code not in the repository (`isaac/outputs/encoder_now_experiment.patch`, not in git). |
 | `2026-12-30_21-55-08_encoder_delayed_no_frame_loss` | nothing | 0 to 8999 | `b32dbf3` | Probe: as `frame_bursts_with_flag` with `env.observations.policy.sensors.params.frame_loss_prob=0.0`: no frame is lost. |
+| `2026-12-31_01-32-32_long_run_40000` | nothing | 0 to 39999 | `a7cc645` | The code as committed (encoder delayed, about 5 % of frames lost, flag), 40000 iterations: does the standing get calmer with much more training? |
+| `2026-12-31_01-32-33_seed1_encoder_delayed`, `..._seed2_encoder_delayed` | nothing | 0 to 2999 | `a7cc645` | Probes: the code as committed with `agent.seed=1` and `agent.seed=2` instead of 42. |
+| `2026-12-31_01-32-37_seed1_encoder_now`, `..._seed2_encoder_now` | nothing | 0 to 2999 | `a7cc645` + patch | Probes: as `encoder_now_frame_bursts` with `agent.seed=1` and `agent.seed=2`. |
 
 The run `2026-12-25_16-38-42` was stopped right after its start and is not used.
 
@@ -613,15 +622,26 @@ was trained.
 - The lost frames cost little: without them 9.0 % stand calm instead of 6.2 %.
 - So the drop from 28.5 % comes with the delayed encoder, not with the lost frames. The probe
   that should show it directly, the encoder without delay, did not learn to stand at all.
-- That failure is a finding of its own. Of the three runs in which the encoder is current and
-  the camera is 10 or 20 ms old, one never stood, one stood at iteration 8300
-  (`speed_from_angle_difference`) and one at 2900. All five runs in which disk and rod are
-  measured at the same moment stood at iteration 700 to 1150. A measurement that belongs to
-  one moment seems easier to learn from than a fresher one whose parts differ in age. One seed
-  per run, and the reward changed between some of them, so this is a pattern, not a proof.
-- For the real rig: reading the encoder at the camera's strobe costs calmness of the standing
-  rod but makes the learning more reliable. A policy that gets both, the encoder at the strobe
-  and the current encoder, is the obvious next probe.
+- The failure of that probe is chance, not a property of the measurement. At first it looked
+  like a pattern (all runs with disk and rod measured at the same moment stood by iteration
+  1150, the runs with a current encoder at 2900, 8300 or never), so both variants were repeated
+  with two other seeds, 3000 iterations each:
+
+  | Encoder | Stands from iteration, seed 42 | seed 1 | seed 2 |
+  |---|---|---|---|
+  | delayed (code as committed) | about 700 | 1250 | 1470 |
+  | not delayed | never (9000 iterations) | 840 | 640 |
+
+  With the other seeds the current encoder stands earlier, not later. When a run discovers
+  standing varies by thousands of iterations between seeds, and that spread is larger than
+  any difference between the variants. The late start of `speed_from_angle_difference` (8300)
+  is explained the same way.
+- Consequence for reading this document: the iteration at which a single run begins to stand
+  says nothing about its settings. Comparisons need several seeds, or a measurement after the
+  training that does not depend on when standing began.
+- Open: at the end of these short runs (sensor noise at 65 to 85 % of its full size) the runs
+  with the current encoder fall more often in training (0.17 of the episodes against 0.06).
+  Two seeds, and the runs were not trained to the end.
 
 ### Why the termination `too_fast` exists
 
