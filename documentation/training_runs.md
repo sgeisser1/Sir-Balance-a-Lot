@@ -86,8 +86,8 @@ made from the TensorBoard logs and is not regenerated automatically.
 2026-12-30_13-29-20_rod_seen_flag                 from scratch, iterations 0 to 8999
 2026-12-30_18-01-32_frame_bursts_with_flag        from scratch, iterations 0 to 8999
 2026-12-30_18-01-37_frame_bursts_without_flag     from scratch, iterations 0 to 8999
-2026-12-30_21-58-09_encoder_now_frame_bursts      from scratch, iterations 0 to 8999 (running)
-2026-12-30_21-55-08_encoder_delayed_no_frame_loss from scratch, iterations 0 to 8999 (running)
+2026-12-30_21-58-09_encoder_now_frame_bursts      from scratch, iterations 0 to 8999
+2026-12-30_21-55-08_encoder_delayed_no_frame_loss from scratch, iterations 0 to 8999
 
 2026-12-29_10-35-01_probeF_critic_no_noise_no_delay         (listed above)
   └─ 2026-12-29_12-00-08_probeH_from_F_add_delay_10_or_20ms   iterations 1999 to 3998
@@ -591,6 +591,33 @@ disturbances, each as it was trained.
   1 % single lost frames (9 to 10 % calm) the longer losses cost some calmness.
 - One seed, so the size of the gap is uncertain. The direction fits the expectation: without
   the flag a repeated measurement looks like a rod that stopped moving.
+
+### Encoder delay and lost frames, one at a time
+
+Since the encoder is delayed and frames are lost, fewer robots stand calm (6 to 10 % instead of
+28.5 %). Two probes of 9000 iterations from scratch take one of the two away each. Measured
+from the hanging pose with `model_8999`, 256 robots, 10 s, full sensor disturbances, each as it
+was trained.
+
+| Run | Encoder | Frames lost | Stands from iteration | Stand at the end | Time until up (median) | Calm |
+|---|---|---|---|---|---|---|
+| `frame_bursts_with_flag` | delayed | about 5 % | about 700 | 99.2 % | 0.94 s | 6.2 % |
+| `encoder_delayed_no_frame_loss` | delayed | none | about 700 | 98.4 % | 1.02 s | 9.0 % |
+| `encoder_now_frame_bursts` | not delayed | about 5 % | never | 0.0 % | – | 0.0 % |
+| `smooth_torque_reward` | not delayed | none | about 2900 | 99.6 % | 0.99 s | 28.5 % |
+
+- The lost frames cost little: without them 9.0 % stand calm instead of 6.2 %.
+- So the drop from 28.5 % comes with the delayed encoder, not with the lost frames. The probe
+  that should show it directly, the encoder without delay, did not learn to stand at all.
+- That failure is a finding of its own. Of the three runs in which the encoder is current and
+  the camera is 10 or 20 ms old, one never stood, one stood at iteration 8300
+  (`speed_from_angle_difference`) and one at 2900. All five runs in which disk and rod are
+  measured at the same moment stood at iteration 700 to 1150. A measurement that belongs to
+  one moment seems easier to learn from than a fresher one whose parts differ in age. One seed
+  per run, and the reward changed between some of them, so this is a pattern, not a proof.
+- For the real rig: reading the encoder at the camera's strobe costs calmness of the standing
+  rod but makes the learning more reliable. A policy that gets both, the encoder at the strobe
+  and the current encoder, is the obvious next probe.
 
 ### Why the termination `too_fast` exists
 
