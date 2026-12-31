@@ -523,6 +523,10 @@ Q measured from the hanging pose (`model_8999`, 256 robots, 10 s, full sensor di
 
 ### The rod speed as on the real rig, and a reward for smooth torque
 
+![Standing, falls and share of the sensor noise of the runs of 2026-12-30](training_sensor_runs.png)
+
+The figure covers this section and the three after it.
+
 Two runs from scratch, 9000 iterations, no overrides, started three minutes apart on a shared
 GPU. The first computes the camera's rod speed from two successive measured angles (code
 `59d15ad`); the second adds the reward `torque_change` and asks for less stillness
